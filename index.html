@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="An interactive 3D atlas of the Milky Way and Andromeda with optional webcam hand gestures." />
+    <meta name="theme-color" content="#03050e" />
+    <title>Genesis · A universe in your hands</title>
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="icon" type="image/svg+xml" href="/mark.svg" />
+  </head>
+  <body>
+    <canvas id="space" aria-label="Interactive spiral galaxy"></canvas>
+    <header>
+      <div class="wordmark"><img src="/mark.svg" alt="" width="42" />GENESIS</div>
+      <button id="switch" title="Fly to the Milky Way" aria-label="Switch galaxies">
+        <span>Andromeda</span>
+        <svg viewBox="0 0 24 24"><path d="M3 8h18l-4-4M21 16H3l4 4" /></svg>
+      </button>
+      <div class="tools">
+        <button id="search" title="Search both galaxies (/)" aria-label="Search stars and planets">
+          <svg viewBox="0 0 24 24">
+            <circle cx="10" cy="10" r="6.8" />
+            <path d="m15 15 6 6" />
+          </svg>
+          <span>Search</span><kbd>/</kbd>
+        </button>
+        <button id="tips" title="Gesture tutorial (T)" aria-label="Gesture tutorial" aria-expanded="false">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M6.7 13V6a1.45 1.45 0 0 1 2.9 0v5-7.5a1.45 1.45 0 0 1 2.9 0V11 5a1.45 1.45 0 0 1 2.9 0v6.6V7.7a1.45 1.45 0 0 1 2.9 0v7.1a7 7 0 0 1-7 7c-2.7 0-4.6-1.5-5.9-3.7L2 12.9c-.9-1.5.9-3.1 2.3-1.8L6.7 14"
+            />
+          </svg>
+          <span>Gestures</span>
+        </button>
+        <button id="camera" title="Toggle hand tracking (C)">
+          <svg viewBox="0 0 24 24">
+            <rect x="2" y="5.5" width="14" height="13" rx="3" />
+            <path d="M16 10l6-3.5v11L16 14" /></svg
+          ><span>Enable camera</span>
+        </button>
+        <button id="sound" aria-label="Sound" title="Sound (M)">
+          <svg viewBox="0 0 24 24">
+            <path d="M3 9h4l5-4v14l-5-4H3z" />
+            <path id="waves" d="M16 10l5 5m0-5-5 5" />
+          </svg>
+        </button>
+        <button id="full" aria-label="Fullscreen" title="Fullscreen (F)">
+          <svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5" /></svg>
+        </button>
+      </div>
+    </header>
+    <canvas id="trails" hidden></canvas>
+    <aside id="tutorial" hidden aria-label="Gesture tutorial">
+      <div class="tip-bar">
+        <small id="tip-stage">TRY THIS</small>
+        <button id="tip-close" aria-label="Hide gesture hints" title="Hide hints (T)">×</button>
+      </div>
+      <canvas id="art" width="480" height="240" aria-hidden="true"></canvas>
+      <div aria-live="polite">
+        <h3 id="tip-title"></h3>
+        <p id="tip-text"></p>
+      </div>
+      <div class="tip-bar tip-nav">
+        <button id="prev" title="Previous gesture" aria-label="Previous gesture">
+          <svg viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6" /></svg>
+        </button>
+        <span id="tip-number"></span>
+        <button id="next" title="Next gesture" aria-label="Next gesture">
+          <svg viewBox="0 0 24 24"><path d="M10 6l6 6-6 6" /></svg>
+        </button>
+      </div>
+    </aside>
+    <aside id="tracking" hidden>
+      <canvas width="352" height="220" id="skeleton" hidden></canvas>
+      <div id="status"></div>
+    </aside>
+    <div id="notice" role="status"></div>
+    <div id="target" hidden><span></span></div>
+    <div id="remnants"></div>
+    <button id="sun-pin" hidden>Solar System</button>
+    <nav id="worlds" aria-label="System destinations" hidden></nav>
+    <aside id="flight" hidden role="status"><span></span><progress max="1" value="0"></progress></aside>
+    <div class="zoom">
+      <button id="plus" title="Zoom in" aria-label="Zoom in">+</button>
+      <span id="level">1.0×</span>
+      <button id="minus" title="Zoom out" aria-label="Zoom out">−</button>
+      <button
+        id="system"
+        title="Explore next planetary system (G)"
+        aria-label="Explore next planetary system"
+      >
+        <svg viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="6" />
+          <ellipse cx="12" cy="12" rx="11" ry="3.6" transform="rotate(-32 12 12)" />
+        </svg>
+      </button>
+      <button id="reset" title="Reset view (R)" aria-label="Reset view">
+        <svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8.3 8.3 0 1 1 .8 6" /></svg>
+      </button>
+    </div>
+    <footer>
+      <div class="info">
+        <small id="kind">SPIRAL GALAXY</small>
+        <div id="name">Andromeda</div>
+        <div id="details" hidden></div>
+      </div>
+      <div class="actions">
+        <button id="focus" title="Focus star (Space)">
+          <svg viewBox="0 0 24 24">
+            <path d="M3 9V5q0-2 2-2h4m6 0h4q2 0 2 2v4m0 6v4q0 2-2 2h-4m-6 0H5q-2 0-2-2v-4" />
+            <circle cx="12" cy="12" r="3" /></svg
+          ><span>Focus star</span>
+        </button>
+        <button id="birth" title="Create star (N)">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M10 3C9 10 8 11 2 12.5 8 14 9 15 10 22c1.3-7 2.5-8 8-9.5C12.5 11 11.3 10 10 3ZM19 2v6m-3-3h6"
+            /></svg
+          >Create star
+        </button>
+        <button id="nova" title="Supernova (S)">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M12 1l1.7 8 6-5-4.6 6.5L23 12l-8 1.5 4.7 6.5-6-4.8L12 23l-1.6-7.8-6.1 4.8L9 13.5 1 12l8-1.6L4.3 4l6.1 5z"
+            /></svg
+          >Supernova
+        </button>
+        <button id="collapse" title="Black hole (B)">
+          <svg viewBox="0 0 24 24">
+            <g transform="rotate(-30 12 12)">
+              <ellipse cx="12" cy="12" rx="11" ry="4" />
+              <path d="M6 8.7a6.8 6.8 0 0 1 12 0M6 15.3a6.8 6.8 0 0 0 12 0" />
+            </g></svg
+          >Black hole
+        </button>
+      </div>
+      <button id="help">
+        <svg viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M9 9a3 3 0 1 1 4.6 2.5Q12 12.4 12 14m0 2.7v.1" /></svg
+        >Controls
+      </button>
+    </footer>
+    <dialog id="atlas" aria-label="Search both galaxies">
+      <div class="search-line">
+        <svg viewBox="0 0 24 24">
+          <circle cx="10" cy="10" r="6.8" />
+          <path d="m15 15 6 6" />
+        </svg>
+        <input
+          id="query"
+          autofocus
+          autocomplete="off"
+          spellcheck="false"
+          role="combobox"
+          aria-expanded="true"
+          aria-controls="results"
+          aria-label="Search for a star, planet or galaxy"
+          placeholder="Search stars, planets, galaxies…"
+        />
+        <button id="dismiss" aria-label="Close search">×</button>
+      </div>
+      <div class="filters">
+        <button data-filter="">All</button><button data-filter="Andromeda">Andromeda</button
+        ><button data-filter="Milky Way">Milky Way</button>
+      </div>
+      <div id="results" role="listbox" aria-label="Destinations"></div>
+      <p id="empty" hidden>No matches in this catalogue. Try a shorter name or another galaxy.</p>
+      <div class="search-help">↑ ↓ &nbsp; Browse &emsp; Enter &nbsp; Fly there &emsp; Esc &nbsp; Close</div>
+    </dialog>
+    <dialog id="guide">
+      <button id="close" aria-label="Close">×</button>
+      <small>GENESIS</small>
+      <h2>Controls</h2>
+      <div class="row"><b>Action</b><b>Mouse & keys</b><b>Camera gestures</b></div>
+      <div class="row"><span>Rotate</span><span>Drag</span><span>Move one open palm</span></div>
+      <div class="row"><span>Swipe</span><span>Flick & release</span><span>Sweep one palm quickly</span></div>
+      <div class="row">
+        <span>Zoom</span><span>Scroll or + / −</span><span>Pinch both hands, spread or close</span>
+      </div>
+      <div class="row">
+        <span>Pan</span><span>Right drag</span><span>One pinch, three fingers raised</span>
+      </div>
+      <div class="row"><span>Pause</span><span>Release</span><span>Open both hands to reposition</span></div>
+      <div class="row"><span>Roll</span><span>Q / E</span><span>Tilt two pointing hands</span></div>
+      <div class="row">
+        <span>Focus</span><span>Click or Space</span><span>Point, wait for green, pinch</span>
+      </div>
+      <div class="row"><span>Create star</span><span>N</span><span>Galaxy view · hold two V signs</span></div>
+      <div class="row"><span>Black hole</span><span>B</span><span>Open palm, then hold a fist</span></div>
+      <div class="row"><span>Supernova</span><span>S</span><span>Open palm, then hold a V sign</span></div>
+      <div class="row">
+        <span>Star field</span><span>Scroll out or −</span><span>Bring both pinches closer</span>
+      </div>
+      <p>
+        C Camera &nbsp; · &nbsp; M Sound &nbsp; · &nbsp; F Fullscreen &nbsp; · &nbsp; P Hide UI &nbsp; ·
+        &nbsp; H Help &nbsp; · &nbsp; T Gesture hints
+      </p>
+      <p>
+        Zoom out from a star to explore its surroundings. Choose a nearby star to fly there.
+        Space returns to the previous view. R resets the galaxy. Press / to search, G for a planetary system or Esc to end a flight.
+        <a href="/sources.txt" target="_blank" rel="noopener">Data and image credits</a>
+      </p>
+      <button id="learn">Show animated gestures</button>
+      <p>
+        Pinch thumb to index. Release either pinch to stop zooming. To switch back to one hand, show one open
+        palm. Hold event poses for one second. If needed, the simulation moves to a suitable star. Camera processing stays on this device.
+      </p>
+    </dialog>
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>

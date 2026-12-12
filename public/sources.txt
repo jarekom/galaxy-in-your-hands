@@ -1,0 +1,79 @@
+GENESIS   /   STAR ATLAS
+Catalogue snapshot of 12 December 2026
+
+Andromeda
+The Cepheid sample uses 2,686 accepted entries from Kodric et al. (2018), AJ 156, 130, PAndromeda, main catalogue. The M31-V1 label matches the position and period of PAndromeda 579568. Pulsations are accelerated for display.
+https://doi.org/10.26093/cds/vizier.51560130
+https://arxiv.org/abs/1806.07895
+https://science.nasa.gov/asset/hubble/m31-cepheid-variable-star-v1/
+
+The 7,543 red supergiant candidates come from Massey et al. (2023), ApJ 942, 69, table 2. Membership and classifications have uncertainties. J labels for these objects are constructed from their J2000 coordinates. LGGS identifiers are searchable where supplied.
+https://doi.org/10.26093/cds/vizier.19420069
+
+Both samples were obtained using VizieR, CDS, Strasbourg, France.
+https://doi.org/10.26093/cds/vizier
+Each sightline is projected onto a common inclined disk, assuming a distance of 780 kpc, a position angle of 38 degrees and an inclination of 77 degrees. Individual line-of-sight distances are unknown.
+https://arxiv.org/abs/1612.02319
+https://science.nasa.gov/asset/hubble/hst-phat-detail-of-m31/
+
+No planet has been assigned to an Andromeda star here. A companion is one proposed explanation of the PA-99-N2 microlensing event.
+https://arxiv.org/abs/0906.1050
+
+Milky Way
+hyg.json is an adapted subset of HYG v4.1 by David Nash, Astronexus. Selected rows and columns, converted right ascension to degrees and reordered by magnitude. The adapted data are distributed under the same Creative Commons Attribution-ShareAlike 4.0 International licence.
+https://github.com/astronexus/HYG-Database/tree/main/hyg
+https://creativecommons.org/licenses/by-sa/4.0/
+
+The Galactic coordinate conversion follows ESA Gaia's ICRS rotation and uses a simplified in-plane solar offset of 8.122 kpc.
+https://gea.esac.esa.int/archive/documentation/GDR4/Data_processing/chap_cu3ast/sec_cu3ast_intro/ssec_cu3ast_intro_tansforms.html
+https://docs.astropy.org/en/stable/api/astropy.coordinates.Galactocentric.html
+
+Distant Galactic stars
+variables.json includes 3,158 classical Cepheids from Skowron et al. (2025), ApJS 278, 57, Table 1. Uses Galactic longitude and latitude, the averaged W1 distance and fundamentalized period. The sample is limited to within 17 kpc of the Galactic centre.
+https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=J/ApJS/278/57
+
+The other 14,654 records are RR Lyrae from Li et al. (2023), ApJ 944, 88, Table 5. Uses ICRS coordinates, photometric distances and pulsation types. The sample extends to a Galactocentric cylindrical radius of 16.5 kpc and 5 kpc above or below the plane. Each 180 pc square contributes at most one RR Lyrae, favouring the star nearest the plane.
+https://cdsarc.cds.unistra.fr/viz-bin/ReadMe/J/ApJ/944/88?format=html
+
+Both samples use Gaia DR3 source identifiers via VizieR, CDS, Strasbourg. Distances are estimates. The selections require a distance of at least 1.5 kpc from the Sun with reported uncertainty no larger than 15 percent. The data are sampled for navigation. Marker brightness and density do not measure the Galaxy's surface brightness or stellar density. The variable samples are deduplicated by Gaia ID but may overlap with other catalogues.
+https://doi.org/10.26093/cds/vizier
+https://www.cosmos.esa.int/web/gaia/dr3
+
+Exoplanets
+hosts.json draws on the Planetary Systems Composite Parameters table (PSCompPars), NASA Exoplanet Archive, operated by Caltech under NASA's Exoplanet Exploration Program. See Christiansen et al. (2025). The atlas selects entries with host distances. Published parameters can include estimates. Exoplanet surfaces are illustrative.
+https://exoplanetarchive.ipac.caltech.edu/docs/API_TD_columns.html
+https://exoplanetarchive.ipac.caltech.edu/docs/acknowledge.html
+
+Solar System
+Planet distances and periods are rounded for display. Orbital phases and orientation are illustrative. No live ephemeris is used.
+https://ssd.jpl.nasa.gov/planets/approx_pos.html
+https://ssd.jpl.nasa.gov/planets/phys_par.html
+Eight unmodified 2K planet maps from Solar System Scope, licensed under Creative Commons Attribution 4.0 International. Genesis adds lighting and procedural rings.
+https://www.solarsystemscope.com/textures/
+https://creativecommons.org/licenses/by/4.0/
+
+Galaxy models
+The default M31 projection uses the same viewing parameters as the catalogue, north up and east left. The dust and young star distribution uses the two offset molecular cloud rings (10.52 and 15.50 kpc) and 8.9 degree spiral pitch from Kirk et al., HELGA VI, sections 5.1 to 5.3. Spiral phase, ring widths, small-scale structure and relative brightness are illustrative. The rings trace star-forming material, not all stars.
+https://arxiv.org/abs/1306.2913
+The M31 model uses an exponential stellar disk with scale length 5.3 kpc and a spherical approximation to a Sersic bulge with index 2.2 and effective radius 1 kpc, following Courteau et al. (2011).
+https://arxiv.org/abs/1106.3564
+
+The face-on Milky Way reconstruction uses six spiral segments from Reid et al. (2019), Eq. 1 and Table 2, with fading 11 degree pitch extensions outside the fitted ranges. The far side is poorly constrained. A simplified bar uses a half-length of 5 kpc at 28 degrees from the centre-Sun line, based on Wegg, Gerhard and Portail (2015).
+https://arxiv.org/abs/1910.03357
+https://arxiv.org/abs/1504.01401
+
+Black holes are unresolved on the galaxy maps. Selecting one opens a generic accretion illustration at a separate scale. The Event Horizon Telescope measured a radio ring diameter of about 52 microarcseconds for Sagittarius A* as seen from Earth.
+https://eventhorizontelescope.org/publications/first-sagittarius-event-horizon-telescope-results-i-shadow-supermassive-black-hole
+
+Rendering
+The galaxy backdrops, diffuse points, planet spacing, apparent sizes, travel distances between galaxies and stellar surfaces are artistic. Stellar events and newly created stars are simulations. They do not describe observed changes or predict individual stars' fates.
+
+Hand tracking, rendering library and font
+The bundled WebAssembly runtime comes from Google MediaPipe Tasks Vision 1.4.0.
+The Hand Landmarker uses Google's float16 v1 model bundle.
+https://developers.google.com/edge/mediapipe/solutions/vision/hand_landmarker
+https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
+MediaPipe processes video frames on the device. Its notice describes performance and usage metrics sent to Google.
+MediaPipe license and notices are in licenses/mediapipe-LICENSE.txt and licenses/mediapipe-NOTICE.txt.
+Three.js uses the MIT license (licenses/three-LICENSE.txt).
+Geist uses the SIL Open Font License 1.1 (licenses/geist-LICENSE.txt).
