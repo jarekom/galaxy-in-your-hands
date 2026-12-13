@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { formationAt } from './formation.js'
 
 let noiseMap, rayMap, ejecta
 
@@ -53,7 +54,9 @@ function traceRays() {
 
 const fragmentShader = /* glsl */ `
 varying vec2 pos;
-uniform float t, age;
+uniform float t, age, grain, front;
+uniform bool showPulsar;
+uniform vec2 formation;
 uniform int event;
 uniform vec3 tint;
 uniform vec2 orbit;
@@ -77,7 +80,7 @@ vec4 sun(vec2 p, float chaos) {
   vec2 dir = p/max(r,.00001);
   float ts = t*.14 + chaos*age*.2;
   float limb = gas(dir*13.+ts);
-  r -= (.025+chaos*.13)*(limb-.5)*smoothstep(.72,1.,r);
+  r -= (.025*grain+chaos*.13)*(limb-.5)*smoothstep(.72,1.,r);
   float core = 1.-smoothstep(.99,1.003,r);
   vec3 glow = mix(normalize(tint+.001), tint, .45);
   vec3 rgb = vec3(0.);
@@ -85,7 +88,7 @@ vec4 sun(vec2 p, float chaos) {
     float z=sqrt(max(0.,1.-r*r));
     vec2 uv=p/(z+.46)*1.45+orbit*.4;
     vec2 flow = vec2(gas(uv*4.+ts),gas(uv*4.-ts+15.))-.5;
-    vec2 st = uv+.21*flow;
+    vec2 st = (uv+.21*flow)/max(.7,grain);
     float clouds = gas(st*9.-ts);
     float cells = gas(st*47.+ts*1.5);
     float fine = gas(uv*117.-flow*3.);
@@ -93,6 +96,7 @@ vec4 sun(vec2 p, float chaos) {
     float web = pow(max(0.,1.-abs(cells-.5)*2.1),5.);
     float veins = smoothstep(.57,.82,clouds);
     energy += veins*web*.35 - (1.-smoothstep(.15,.41,clouds))*.43;
+    energy = 1.05 + (energy-1.05)*grain;
     rgb = glow * energy * (.82+.3*z)
       + vec3(.79,.93,1.) * max(0.,energy-1.04)*.94
       + glow*(.45+chaos)*exp(-z*6.);
@@ -100,7 +104,7 @@ vec4 sun(vec2 p, float chaos) {
   }
   float outer = max(r-1.,0.);
   float wisps = gas(dir*25.+vec2(3.*outer-ts,ts)+limb*3.);
-  float flame = (.19+chaos*.26)*pow(wisps*limb*3.4,1.4);
+  float flame = (.19*grain+chaos*.26)*pow(wisps*limb*3.4,1.4);
   float rim = exp(-outer/max(.01,flame))*(1.-core);
   rgb += glow*(.68*rim + .42*exp(-outer*2.6)*(1.-core)
     + .35*exp(-abs(r-1.)*26.) + .063*exp(-r*.75));
@@ -220,7 +224,7 @@ vec3 pulsar(vec2 p, float e) {
 
 vec4 nova(vec2 p, float e) {
   float r=length(p);
-  float size=.08+2.46*(1.-exp(-.91*e));
+  float size=.08+min(2.46,front);
   vec2 q=turn(.15*sin(orbit.x))*p/size;
   vec2 dir=q/max(.0001,length(q));
   vec2 uv=q+.08*vec2(sin(orbit.x),orbit.y);
@@ -235,27 +239,20 @@ vec4 nova(vec2 p, float e) {
   vec3 rgb=gasColor*shell*(.18+filament*.63+threads*.4)+vec3(.28,.68,1.)*shock;
   rgb+=vec3(.15,.11,.41)*gaussian(d*1.38)*detail;
   rgb*=smoothstep(.18,.62,length(q));
-  rgb+=pulsar(p,e)*smoothstep(.28,1.66,e);
+  if (showPulsar) rgb+=pulsar(p,e)*smoothstep(.28,1.66,e);
+  else rgb+=vec3(.64,.85,1.)*(1.65*gaussian(r*13.)+.24*exp(-r*4.));
   return vec4(rgb,0.)+burst(p,e,vec3(.75,.9,1.));
 }
 
 vec4 ignition(vec2 p) {
-  float e=max(0.,age);
-  float birth=smoothstep(.2,3.3,e);
-  float ignite=smoothstep(3.15,3.65,e);
-  float r=length(p);
-  vec2 q=turn(e*.37+log(r+.08)*2.8+orbit.x)*p;
-  float filament=gas(q*2.+.32*e);
-  float drift=gas(q*4.5+filament*2.+.2*e);
-  float edge=gas(p*12.+drift*4.);
-  float gasRing=gaussian((r-(2.4-1.95*birth))*.91);
-  float density=pow(max(.01,filament*.78+drift*.68+edge*.63-.53),2.3);
-  vec3 cloud=mix(vec3(.13,.58,.87),vec3(.97,.28,.53),smoothstep(.3,.74,edge));
-  cloud*=density*(gasRing+.34*exp(-r*.8))*1.8*(1.-smoothstep(3.16,4.75,e));
-  float size=.025+.32*birth+.655*ignite;
-  vec4 star=sun(p/size,0.)*smoothstep(0.,1.3,e);
-  star.rgb+=cloud*(1.-star.a)+vec3(1.,.66,.27)*exp(-r*2.2)*birth*(1.-ignite)*1.4;
-  return star+burst(p,e-3.3,vec3(1.,.72,.36));
+  float feed=formation.x;
+  float ignite=formation.y;
+  float swell=4.*ignite*(1.-ignite);
+  float size=.09+.53*feed+.38*ignite+.08*swell;
+  vec4 star=sun(p/size,0.);
+  star.rgb*=mix(vec3(.7,.26,.08),vec3(1.),ignite)+.16*swell;
+  star.rgb+=vec3(1.,.54,.19)*exp(-length(p)*1.46)*(.46+.32*feed)*(1.-ignite);
+  return star;
 }
 
 void main() {
@@ -323,7 +320,7 @@ function makeSparks(uniforms) {
       vertexShader: `
       uniform int event;
       uniform vec2 orbit;
-      uniform float age, t;
+      uniform float age, t, front;
       uniform vec3 tint;
       varying vec3 c;
       float rand(float x) { return fract(sin(x)*28707.38); }
@@ -333,16 +330,9 @@ function makeSparks(uniforms) {
         vec3 axis = position;
         float angle = orbit.x*.5, a = 0.;
         float dist;
-        if(event == 3) {
-          float fall=smoothstep(seed*.78,2.9+w*.42,age);
-          dist=(2.+seed*2.1)*(1.-fall)+.15;
-          angle+=fall*5.+t*.42;
-          a=(.22+.68*w)*(1.-smoothstep(2.95,3.32,age));
-          c=mix(vec3(.3,.68,1.),vec3(1.,.62,.25),fall);
-        } else if(event == 2) {
+        if(event == 2) {
           float seconds = max(0.,age-.9);
-          float travel = 1.-exp(-1.22*seconds);
-          dist = (.8+1.6*seed+1.38*w*w)*travel;
+          dist = (.22+.42*seed+.36*w*w)*min(front,3.8);
           a = (.21+.65*w) * (1.-smoothstep(.4,6.,seconds)*.77);
           c = mix(vec3(.31,.7,1.),vec3(1.,.45,.15),seed);
         } else {
@@ -382,6 +372,10 @@ export function createStar() {
     tint: { value: new THREE.Color(1, 0.5, 0.19) },
     orbit: { value: new THREE.Vector2() },
     event: { value: 0 },
+    grain: { value: 1 },
+    front: { value: 0 },
+    formation: { value: new THREE.Vector2() },
+    showPulsar: { value: false },
     age: { value: 0 },
     t: { value: 0 },
   }
@@ -404,12 +398,18 @@ export function createStar() {
   const sparks = makeSparks(uniforms)
   sparks.visible = false
   object.add(mesh, sparks)
-  function update({ time, mode, age, color, view }) {
+  function update({ time, mode, age, color, view, grain = 1, front = 0, showPulsar = false }) {
+    uniforms.front.value = front
+    uniforms.showPulsar.value = showPulsar
+    if (mode === 'birth') {
+      const {feed,ignite} = formationAt(age)
+      uniforms.formation.value.set(feed,ignite)
+    }
+    uniforms.grain.value = grain
     uniforms.t.value = time
     uniforms.age.value = age
     uniforms.event.value = mode === 'collapse' ? 1 : mode === 'nova' ? 2 : mode === 'birth' ? 3 : 0
     sparks.visible =
-      (mode === 'birth' && age < 3.32) ||
       (mode === 'collapse' && age > 0.45 && age < 3.15) ||
       (mode === 'nova' && age > 0.9)
     if (view) uniforms.orbit.value.copy(view)

@@ -1,33 +1,69 @@
-// All audio is synthesized locally. Create the context only on a user gesture.
-export function createAudio() {
-  let engine
+import { phrase, scores } from './scores.js'
+
+// Create a context only on activation. A late resume must never restart a muted score.
+export function createAudio(makeContext = () => new AudioContext()) {
+  let engine, ready, cancel
+  let selected = 'orbit'
+  let volume = 0.8
+  async function activate(ctx, current) {
+    let timeout
+    try {
+      await Promise.race([
+        ctx.resume(),
+        new Promise((resolve, reject) => {
+          cancel = resolve
+          timeout = setTimeout(() => reject(new Error('Audio blocked')), 3000)
+        }),
+      ])
+      if (engine !== current) return
+      if (ctx.state !== 'running') throw new Error('Audio blocked')
+      current.start(selected, volume)
+    } catch (error) {
+      if (engine !== current) return
+      engine = undefined
+      ctx.close()
+      throw error
+    } finally {
+      clearTimeout(timeout)
+      if (engine === current) cancel = undefined
+    }
+  }
   return {
-    async toggle() {
+    get selected() { return selected },
+    get active() { return !!engine },
+    volume(value) {
+      volume = Math.max(0, Math.min(1, value))
+      engine?.volume(volume)
+    },
+    stop() {
+      cancel?.()
+      cancel = undefined
+      engine?.stop()
+      engine = undefined
+    },
+    async start(id = selected) {
+      if (!Object.hasOwn(scores, id)) throw new RangeError('Unknown score')
+      selected = id
       if (engine) {
-        engine.stop()
-        engine = undefined
-        return false
+        engine.select(id)
+        return ready
       }
-      const context = new AudioContext()
-      const current = makeScore(context)
-      engine = current
+      const context = makeContext()
       try {
-        await context.resume()
-        if (engine === current) current.start()
+        engine = makeScore(context)
       } catch (error) {
-        if (engine === current) {
-          engine = undefined
-          current.stop()
-          throw error
-        }
+        context.close()
+        throw error
       }
-      return Boolean(engine)
+      ready = activate(context, engine)
+      return ready
     },
     play(event) {
       engine?.play(event)
     },
   }
 }
+
 
 function makeScore(ctx) {
   const master = ctx.createGain()
@@ -62,7 +98,9 @@ function makeScore(ctx) {
     bus.connect(limiter)
   }
 
-  // A swept oscillator or band of wind, with a soft attack and decay.
+  const strings = ctx.createPeriodicWave(new Float32Array(8),
+    new Float32Array([0, 1, 0.38, 0.21, 0.13, 0.075, 0.04, 0.02]))
+
   function voice(bus, when, from, to, peak, attack, decay, pan = 0, type = 'sine') {
     const wind = type === 'wind'
     const source = wind ? ctx.createBufferSource() : ctx.createOscillator()
@@ -74,7 +112,8 @@ function makeScore(ctx) {
       instrument.type = 'bandpass'
       instrument.Q.value = 0.8
     } else {
-      source.type = type
+      if (type === 'strings') source.setPeriodicWave(strings)
+      else source.type = type
     }
     const end = when + attack + decay
     instrument.frequency.setValueAtTime(from, when)
@@ -90,28 +129,45 @@ function makeScore(ctx) {
     source.stop(end)
   }
 
-  // Overlapping slow chords in D minor. Slightly detuned pairs move in stereo.
-  const chords = [
-    [38, 50, 57, 64, 65],
-    [34, 53, 57, 62, 65],
-    [41, 48, 57, 60, 64],
-    [36, 48, 55, 62, 64],
-  ]
-  let chordIndex = 0
-  let timer
-  function chord() {
+  // Schedule against the audio clock, including a small lookahead for busy frames.
+  // Reuse a fading arrangement on quick reversals, keeping at most three buses.
+  const tracks = new Map()
+  let timer, track
+  function schedule() {
     const now = ctx.currentTime
-    const notes = chords[chordIndex++ % chords.length]
-    notes.forEach((note, i) => {
-      const hz = 440 * 2 ** ((note - 69) / 12)
-      const level = [0.071, 0.043, 0.03, 0.019, 0.011][i]
-      const start = now + i * 0.28
-      voice(bed, start, hz, hz, level, 3.8, 17, -0.4, 'triangle')
-      voice(bed, start, hz * 1.003, hz * 1.001, level, 5.6, 16, 0.4)
-      if (i === 3) voice(bed, now + 4, hz * 2, hz * 2, 0.01, 0.18, 5, 0.6)
-    })
-    timer = setTimeout(chord, 8700)
+    for (const part of tracks.values()) {
+      if (now >= part.until) {
+        part.bus.disconnect()
+        tracks.delete(part.id)
+      } else if (part.next <= now + 0.4 && part.next < part.until) {
+        const start = Math.max(now, part.next)
+        part.next = start + phrase(part.id, part.index++, (delay, ...args) =>
+          voice(part.bus, start + delay, ...args))
+      }
+    }
   }
+  function select(id) {
+    if (track?.id === id) return
+    const now = ctx.currentTime
+    if (track) {
+      track.bus.gain.setTargetAtTime(0, now, 0.55)
+      track.until = now + 4
+    }
+    const fade = track ? 0.42 : 0.08
+    track = tracks.get(id)
+    if (!track) {
+      const bus = ctx.createGain()
+      bus.connect(bed)
+      bus.gain.value = 0
+      track = { id, next: now + 0.025, index: 0, bus }
+      tracks.set(id, track)
+    }
+    track.until = Infinity
+    track.bus.gain.setTargetAtTime(1, now, fade)
+    schedule()
+  }
+
+
 
   const last = new Map()
   function play(event) {
@@ -133,12 +189,14 @@ function makeScore(ctx) {
       const notes = event === 'focus' ? [293.66, 440, 659.25] : [440, 293.66, 146.83]
       notes.forEach((hz, i) => tone(t + i * 0.14, hz, hz, 0.044, 0.055, 2.6, i * 0.45 - 0.45))
     } else if (event === 'birth') {
-      tone(t, 85, 1900, 0.29, 3.3, 0.5, 0, 'wind')
+      tone(t, 85, 950, 0.19, 3, 1.8, 0, 'wind')
+    } else if (event === 'accretion') {
       ;[146.83, 220, 293.66, 440, 587.33, 880].forEach((hz, i) => {
         tone(t + i * 0.47, hz * 0.98, hz, 0.048, 0.78, 4, (i % 2 ? 1 : -1) * 0.62)
       })
-      tone(t + 3.3, 110, 55, 0.23, 0.04, 4)
-      tone(t + 3.3, 1760, 880, 0.045, 0.012, 3)
+    } else if (event === 'ignition') {
+      tone(t, 110, 55, 0.17, 0.45, 4)
+      tone(t, 1760, 880, 0.04, 0.3, 3)
     } else if (event === 'collapse' || event === 'nova') {
       const collapse = event === 'collapse'
       const rise = collapse ? 3.15 : 0.9
@@ -169,12 +227,19 @@ function makeScore(ctx) {
   }
   return {
     play,
-    start() {
-      master.gain.setTargetAtTime(0.8, ctx.currentTime, 0.05)
-      chord()
+    select(id) {
+      if (track) select(id)
+    },
+    volume(value) {
+      master.gain.setTargetAtTime(value, ctx.currentTime, 0.04)
+    },
+    start(id, volume) {
+      this.volume(volume)
+      select(id)
+      timer = setInterval(schedule, 150)
     },
     stop() {
-      clearTimeout(timer)
+      clearInterval(timer)
       master.gain.setTargetAtTime(0, ctx.currentTime, 0.024)
       setTimeout(() => ctx.close(), 180)
     },

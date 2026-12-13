@@ -203,10 +203,9 @@ export function drawGesture(canvas, action, seconds) {
       break
     }
     case 'collapse': {
-      const fist = ease(t, 0.22, 0.54) - ease(t, 0.79, 0.96)
-      hand(c, 106 + 6 * fist, 63 - 15 * fist, 1, 1.03, 0, fist)
+      hand(c, 112, 48, 1, 1.03, 0, 1)
       for (const s of [1, -1]) {
-        arrow(c, 112 + 77 * s, 56, 112 + (49 - 15 * fist) * s, 56, pulse)
+        arrow(c, 112 + 77 * s, 56, 112 + 34 * s, 56, pulse)
       }
       break
     }

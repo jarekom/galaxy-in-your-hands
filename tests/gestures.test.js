@@ -137,7 +137,7 @@ test('busy views cannot start a misleading event countdown', () => {
   assert.deepEqual(events.map(e => e.text), ['Travelling'])
   blocked = ''
   for (let i = 32; i < 70; i++) process([hand(.5, i < 39 || i > 65 ? 'open' : 'v')], 1, i * 50)
-  assert.equal(events.filter(e => e.type === 'nova').length, 1)
+  assert.equal(events.filter(e => e.type === 'nova').length, 0)
 })
 
 test('one grip pans, two pointers roll without cross-axis movement', () => {
@@ -170,18 +170,46 @@ test('open-palm rotation and deliberate swipe are separate from two-hand gesture
   assert.equal(actions.filter(e=>e.type==='swipe').length,1)
 })
 
-test('stellar actions require continuous holds, fire once and rearm on opening', () => {
-  const {frame, actions} = replay()
-  frame([hand(.32,'open')], 6)
-  frame([hand(.32,'fist')], 12)
-  frame([])
-  frame([hand(.32,'fist')], 11)
-  assert.deepEqual(actions,[])
-  frame([hand(.32,'open')], 6)
-  frame([hand(.32,'fist')], 40)
-  frame([hand(.32,'open')], 6)
-  frame([hand(.32,'v')], 36)
-  frame(pair(.48,'open'), 10)
-  frame(pair(.48,'v'), 40)
-  assert.deepEqual(actions.map(e=>e.type),['collapse','nova','birth'])
+test('steering then holding a fist stops without arming a stellar event', () => {
+  for (const step of [33, 50, 100]) {
+    let stops = 0, now = 0
+    const events = []
+    const process = gestures(e => events.push(e), undefined, { stop: () => stops++ })
+    const send = (pose, count) => {
+      for (let i = 0; i < count; i++) process(pose ? [hand(i < 8 ? .32 : .38, pose)] : [], 1, now += step)
+    }
+    send('open', 12)
+    send('fist', Math.ceil(5000 / step))
+    send(null, 2)
+    send('fist', 40)
+    send('v', 40)
+    assert.ok(events.some(e => e.type === 'rotate'))
+    assert.equal(stops, 2)
+    assert.ok(!events.some(e => e.type === 'collapse' || e.type === 'nova' || e.text?.includes('%')))
+  }
+})
+
+test('only the requested pose can confirm, loss cancels and two Vs still create a star', () => {
+  let request, time = 0
+  const actions = []
+  const process = gestures(e => {
+    if (e.type !== 'status') actions.push(e.type)
+  }, undefined, {request: () => request, cancel: () => request = null})
+  const send = (points, n) => {
+    for (let i = 0; i < n; i++) process(points, 1, time += 50)
+  }
+  request = {mode:'collapse'}
+  send([hand(.32,'fist')], 12)
+  send([], 1)
+  send([hand(.32,'fist')], 30)
+  assert.deepEqual(actions, [])
+  request = {mode:'collapse'}
+  send([hand(.32,'v')], 30)
+  send([hand(.32,'fist')], 40)
+  request = {mode:'nova'}
+  send([hand(.32,'v')], 36)
+  request = null
+  send(pair(.48,'open'), 10)
+  send(pair(.48,'v'), 40)
+  assert.deepEqual(actions,['collapse','nova','birth'])
 })

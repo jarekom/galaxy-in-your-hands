@@ -16,7 +16,7 @@ Each sightline is projected onto a common inclined disk, assuming a distance of 
 https://arxiv.org/abs/1612.02319
 https://science.nasa.gov/asset/hubble/hst-phat-detail-of-m31/
 
-No planet has been assigned to an Andromeda star here. A companion is one proposed explanation of the PA-99-N2 microlensing event.
+All planets shown in Andromeda are simulated. A companion is one proposed explanation of the PA-99-N2 microlensing event.
 https://arxiv.org/abs/0906.1050
 
 Milky Way
@@ -41,16 +41,46 @@ https://www.cosmos.esa.int/web/gaia/dr3
 
 Exoplanets
 hosts.json draws on the Planetary Systems Composite Parameters table (PSCompPars), NASA Exoplanet Archive, operated by Caltech under NASA's Exoplanet Exploration Program. See Christiansen et al. (2025). The atlas selects entries with host distances. Published parameters can include estimates. Exoplanet surfaces are illustrative.
-https://exoplanetarchive.ipac.caltech.edu/docs/API_TD_columns.html
+https://exoplanetarchive.ipac.caltech.edu/docs/API_PS_columns.html
+https://exoplanetarchive.ipac.caltech.edu/docs/pscp_calc.html
 https://exoplanetarchive.ipac.caltech.edu/docs/acknowledge.html
 
+Snapshot format 2, refreshed 13 December 2026. The 4,840 hosts have 6,449 planets. Each record retains field-specific limit flags and reference indices. Separations use AU, periods use days, inclinations use degrees, and temperatures use kelvin. Planet masses and radii use Earth units and stellar values use solar units. Mass provenance distinguishes masses, minimum masses and estimates from radius. Sky-plane inclinations do not set the relative tilt of the displayed orbits. Imaging and microlensing separations are treated as projected.
+
 Solar System
-Planet distances and periods are rounded for display. Orbital phases and orientation are illustrative. No live ephemeris is used.
+Planet sizes use JPL mean radii. Masses, signed sidereal rotation periods and orbital periods use the JPL physical parameters table. The J2000 semimajor axes, eccentricities and inclinations use Table 2a, with the Earth-Moon barycentre for Earth. Orbital phases, nodes and spin axes are illustrative. No live ephemeris is used.
 https://ssd.jpl.nasa.gov/planets/approx_pos.html
 https://ssd.jpl.nasa.gov/planets/phys_par.html
 Eight unmodified 2K planet maps from Solar System Scope, licensed under Creative Commons Attribution 4.0 International. Genesis adds lighting and procedural rings.
 https://www.solarsystemscope.com/textures/
 https://creativecommons.org/licenses/by/4.0/
+
+Motion and appearance
+One atlas second normally advances the system clock by 0.1 day. Each orbit follows a two-body Kepler model. With a usable stellar mass, a period can supply a missing semimajor axis or vice versa. If the reported axis differs by more than 2% from the period-based estimate, the model uses the estimate and displays both. Limits and projected separations are excluded from the calculation. Missing or limited eccentricities default to circular motion. Insufficient orbital data give an illustrative path. The display compresses spacing, sizes and large radial excursions.
+
+Exoplanet terrain, bands, haze, ice and spin are illustrations. Size, density where supported, and estimated heating guide the artwork. They cannot establish composition, surface conditions or habitability.
+https://science.nasa.gov/exoplanets/planet-types/
+
+Simulated systems
+The atlas gives about half the catalogue stars without a known system a simulated system for exploration. This fraction and the mix of planet types are design choices. The same catalogue ID reproduces the same worlds. Generated worlds use illustrative mass and radius pairs, low eccentricities, small relative inclinations and heating estimates. Missing host properties use approximate stellar type defaults or solar values. Orbits clear the star and have separate radial ranges. Adjacent semimajor axes differ by at least ten mutual Hill radii. This spacing check cannot guarantee long-term stability.
+https://arxiv.org/abs/1706.06204
+
+Star formation
+Each created star starts with a simulated system. Six illustrative stellar models span 0.22 to 10 solar masses, favouring smaller stars. The one-minute sequence overlaps gas infall, stellar brightening, dust clearing and planet growth. The timings, relative sizes, gaps and colours are artistic choices.
+https://science.nasa.gov/missions/hubble/hubbles-album-of-planet-forming-disks/
+
+Stellar experiments
+The atlas models a same-mass black hole without a kick or drag. A close pass imposes a new transverse velocity at the current position, making that point the far end of a new ellipse. The tidal scale is the planet radius times the cube root of the remnant-to-planet mass ratio. The two passes aim at 92% and 45% of that scale. Full breakup below 70% and partial loss up to 100% are illustrative choices. Breakup is distinct from horizon crossing. The time-lapse slows near closest approach.
+https://science.nasa.gov/solar-system/10-questions-you-might-have-about-black-holes/
+https://arxiv.org/abs/1602.07698
+
+The supernova model uses a symmetric expanding shell. The reference scenario ejects 8.6 solar masses from a 10-solar-mass star and leaves 1.4 solar masses. A pulsar is one possible illustration. For lower-mass stars below 8 solar masses and white dwarfs, a fictional explosion retains 40% of the initial mass as a generic remnant. Missing stellar masses use the simulated host model or an explicitly assumed solar mass. An unknown catalogue host mass leaves the orbital outcome uncertain.
+
+Reference energies are 10^44 J in ejecta and 10^42 J in radiation. The atlas scales these down in proportion to ejected mass below 8.6 solar masses. Shell speed is the square root of twice kinetic energy divided by ejected mass. A shared accelerated clock drives both fronts and orbital motion. At shell arrival, position and velocity are continuous. Specific energy and angular momentum determine the new orbit under the remaining mass.
+https://www.astro.yale.edu/vdbosch/astro610_lecture17.pdf#page=18
+https://arxiv.org/abs/1107.1239
+
+Each planet intercepts the fraction R²/(4r²) at distance r for planet radius R. The illustration compares 1–5% of the intercepted energy with the binding scale GM²/R. The coupling range and severity thresholds are design choices. Breakup requires even the low estimate to exceed the binding scale. Limited or missing planet properties give qualitative heating only. The model omits atmospheric chemistry, fluid dynamics, orbital interactions and remnant recoil.
 
 Galaxy models
 The default M31 projection uses the same viewing parameters as the catalogue, north up and east left. The dust and young star distribution uses the two offset molecular cloud rings (10.52 and 15.50 kpc) and 8.9 degree spiral pitch from Kirk et al., HELGA VI, sections 5.1 to 5.3. Spiral phase, ring widths, small-scale structure and relative brightness are illustrative. The rings trace star-forming material, not all stars.
@@ -64,6 +94,12 @@ https://arxiv.org/abs/1504.01401
 
 Black holes are unresolved on the galaxy maps. Selecting one opens a generic accretion illustration at a separate scale. The Event Horizon Telescope measured a radio ring diameter of about 52 microarcseconds for Sagittarius A* as seen from Earth.
 https://eventhorizontelescope.org/publications/first-sagittarius-event-horizon-telescope-results-i-shadow-supermassive-black-hole
+
+Stellar types
+The atlas uses spectral and luminosity classes where a single type is clear. K and M class III stars appear as red giants, and G class V stars as yellow dwarfs. Supported white dwarf subtypes include DA, DB, DC, DO, DZ, DQ and DX. Survey classifications and candidate labels are retained. The warning about ordinary low-mass stars refers to core collapse in isolation.
+https://www.chandra.si.edu/edu/formal/variable_stars/bg_info.html
+https://heasarc.gsfc.nasa.gov/w3browse/all/class.html
+https://science.nasa.gov/universe/stars/types/
 
 Rendering
 The galaxy backdrops, diffuse points, planet spacing, apparent sizes, travel distances between galaxies and stellar surfaces are artistic. Stellar events and newly created stars are simulations. They do not describe observed changes or predict individual stars' fates.

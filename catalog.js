@@ -1,4 +1,6 @@
 import { Vector3, Color } from 'three'
+import { archiveWorld, prepareWorlds, solarWorlds } from './planet-data.js'
+import { appearance, classify } from './classification.js'
 
 import { m31, milkyWay } from './morphology.js'
 
@@ -42,37 +44,6 @@ export function fromGalactic(lon, lat, pc) {
     .divideScalar(1000 * milkyWay.kpcPerUnit)
 }
 
-const solar = [
-  ['Mercury', 0.3871, 87.97, 0.383, 'mercury'],
-  ['Venus', 0.7233, 224.7, 0.949, 'venus_atmosphere'],
-  ['Earth', 1, 365.256, 1, 'earth_daymap'],
-  ['Mars', 1.5237, 686.98, 0.532, 'mars'],
-  ['Jupiter', 5.2029, 4332.59, 11.21, 'jupiter'],
-  ['Saturn', 9.537, 10759.2, 9.45, 'saturn'],
-  ['Uranus', 19.189, 30688.5, 4.01, 'uranus'],
-  ['Neptune', 30.07, 60182, 3.88, 'neptune'],
-]
-
-function planets(rows) {
-  const order = ([, au, days]) => au || (days ? (days / 365.25) ** (2 / 3) : Infinity)
-  return [...rows]
-    .sort((a, b) => order(a) - order(b))
-    .map(([name, au, days, earthRadii, map], index) => ({
-      name,
-      au,
-      days,
-      earthRadii,
-      map,
-      index,
-      gas: earthRadii > 3,
-      rings: name === 'Saturn',
-      radius: 0.054 + 0.032 * Math.sqrt(Math.min(14, earthRadii || 1)),
-      orbit: 0.79 + (rows.length === 1 ? 0.87 : (2.24 * index) / (rows.length - 1)),
-      phase: 0.43 + index * 2.4,
-      tilt: 0.04 * Math.sin(index * 3.7),
-      color: [0x78bdff, 0xfd956a, 0xfac892, 0x92c8ac, 0x98a8ff][index % 5],
-    }))
-}
 
 export function andromedaStars(rows) {
   const counts = new Map()
@@ -81,6 +52,8 @@ export function andromedaStars(rows) {
     const variable = !flag
     const v1 = variable && extra === 579568
     return {
+      id: M31 + (variable ? ':pandromeda:' + extra : ':massey:' + id),
+      classification: classify('', { variability: variable ? 'Cepheid' : null, candidate: !variable }),
       name: v1 ? 'M31-V1' : counts.get(id) > 1 ? 'PAndromeda ' + extra : id,
       point: andromedaPoint(ra, dec),
       aliases: variable
@@ -111,17 +84,10 @@ const extraNames = {
   113357: '51 Pegasi',
   32349: 'Sirius A',
 }
-const spectra = {
-  O: '#8bbcff',
-  B: '#a3caff',
-  A: '#d2e5ff',
-  F: '#fff4d8',
-  G: '#ffdc98',
-  K: '#ffae69',
-  M: '#ff804d',
-}
 export function milkyWayStars(hyg, hosts, variables = []) {
   const sun = {
+    id: MW + ':solar:Sun',
+    spectrum: 'G2 V',
     name: 'Sun',
     aliases: ['Sol', 'Solar System', 'The Sun'],
     pc: 0,
@@ -130,15 +96,18 @@ export function milkyWayStars(hyg, hosts, variables = []) {
     kind: 'G2 V',
     tint: '#ffe4a2',
     brightness: 1,
-    planets: planets(solar),
+    solarRadii: 1,
     mass: 1,
     temperature: 5772,
   }
+  sun.planets = prepareWorlds(sun, solarWorlds)
   const stars = [sun],
     identifiers = new Map()
   for (const [id, hip, hd, gl, bf, proper, ra, dec, pc, mag, spec] of hyg) {
     const ids = [hip && 'HIP ' + hip, hd && 'HD ' + hd, gl, bf, 'HYG ' + id].filter(Boolean)
     const star = {
+      id: MW + ':hyg:' + id,
+      spectrum: spec,
       name: proper === 'p Eridani' ? proper + ' ' + gl.slice(-1) : proper || extraNames[hip] || ids[0],
       aliases: [...ids, extraNames[hip]],
       pc,
@@ -151,10 +120,14 @@ export function milkyWayStars(hyg, hosts, variables = []) {
     for (const key of ids) if (!identifiers.has(key)) identifiers.set(key, star)
     stars.push(star)
   }
-  for (const [name, hip, hd, ra, dec, pc, spec, mass, temp, worlds] of hosts) {
+  if (hosts.version != null && hosts.version !== 2) throw Error('Unsupported planet catalogue version')
+  const { references = [] } = hosts
+  for (const [name, hip, hd, ra, dec, pc, spec, mass, temp, worlds, radius, limits = [], refs = []] of hosts.hosts ?? hosts) {
     let host = identifiers.get(hip) ?? identifiers.get(hd) ?? identifiers.get(name)
     if (!host || host.planets) {
       host = {
+        id: MW + ':archive:' + name,
+        spectrum: spec,
         name,
         aliases: [hip, hd],
         pc,
@@ -165,17 +138,24 @@ export function milkyWayStars(hyg, hosts, variables = []) {
       }
       stars.push(host)
     }
+    host.aliases.push(host.name, name, hip, hd)
     if (host.name.startsWith('HIP ') || host.name.startsWith('HD ')) host.name = name
-    host.aliases.push(name)
-    host.planets = planets(worlds)
-    host.temperature = temp
-    host.mass = mass
+    host.archiveSpectrum = spec
+    if (!host.spectrum && spec) host.kind = host.spectrum = spec
+    host.temperature = limits[2] ? null : temp
+    host.mass = limits[0] ? null : mass
+    host.solarRadii = limits[1] ? null : radius
+    host.stellarLimits = limits
+    host.stellarSources = refs.map(index => references[index] ?? null)
+    host.planets = prepareWorlds(host, worlds.map(row => archiveWorld(row, references)))
     host.outcome = null
   }
   for (const [id, a, b, pc, value, label] of variables) {
     const cepheid = typeof value === 'number'
     const gaia = 'Gaia DR3 ' + id
     stars.push({
+      id: MW + ':gaia:' + id,
+      classification: classify('', { variability: cepheid ? 'Cepheid' : 'RR Lyrae' }),
       name: label || gaia,
       aliases: [gaia, id],
       pc,
@@ -189,7 +169,6 @@ export function milkyWayStars(hyg, hosts, variables = []) {
     })
   }
   for (const star of stars) {
-    star.tint ??= spectra[star.kind[0]] ?? '#ffe8bf'
     star.kind = star.kind.replace(/\.+$/, '') || 'Star'
   }
   return stars
@@ -198,10 +177,16 @@ export function milkyWayStars(hyg, hosts, variables = []) {
 export function buildCatalogue(andromeda, hyg, hosts, variables) {
   return [andromedaStars(andromeda), milkyWayStars(hyg, hosts, variables)].map((stars, i) => {
     const name = i ? MW : M31
-    stars.forEach((s, index) =>
-      Object.assign(s, { index, galaxy: name, mode: 'star', start: 0, color: new Color(s.tint) }),
-    )
+    stars.forEach((s, index) => {
+      s.classification ??= classify(s.spectrum)
+      s.appearance = appearance(s.classification)
+      s.tint ??= s.appearance.tint
+      Object.assign(s, { index, galaxy: name, mode: 'star', start: 0, color: new Color(s.tint) })
+    })
     const core = {
+      id: name + ':core',
+      source: 'Galactic nucleus',
+      core: true,
       name: i ? 'Sagittarius A*' : 'M31*',
       aliases: i ? ['Sgr A*'] : ['Andromeda core'],
       galaxy: name,

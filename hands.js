@@ -1,7 +1,8 @@
+import { filterTip } from './targeting.js'
+
 // The video stays local. Mirror coordinates so motion follows the user's hands.
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n))
 const unit = (n) => clamp(n, 0, 1)
-const mix = (a, b, k) => a + (b - a) * k
 
 function describe(points, aspect) {
   const distance = (i, j) => Math.hypot((points[i].x - points[j].x) * aspect, points[i].y - points[j].y)
@@ -37,10 +38,11 @@ function describe(points, aspect) {
   }
 }
 
-export function gestures(emit, blocked = () => '') {
+export function gestures(emit, blocked = () => '', ui = {}) {
   let mode, since, anchor, cursor, target, lastStatus
   let previous = -Infinity, lastSwipe = -Infinity, pairUntil = 0
-  let locked = false, armed = false, fired = false, sweep = []
+  let locked = false, fired = false, sweep = []
+  let lastSeen = -Infinity, confirmation, previousPose, heldAtRequest
 
   return (landmarks, aspect, now) => {
     const count = landmarks.length
@@ -76,10 +78,22 @@ export function gestures(emit, blocked = () => '') {
     // Never integrate motion across a lost frame. A settled selection can
     // survive a brief loss of landmarks as the fingertips come together.
     const busy = blocked()
+    const lost = now - previous > 200 || !count
+    if (!count && !busy && now - lastSeen <= 200) ui.pause?.()
+    else if (lost || busy || count !== 1) ui.clear?.()
+    if (confirmation && (mode === 'collapse' || mode === 'nova' || mode === 'point') && (lost || count !== 1))
+      ui.cancel?.()
+    const request = ui.request?.()
+    if (request !== confirmation) {
+      heldAtRequest = request && request.mode === previousPose
+      confirmation = request
+      enter('idle')
+      target = null
+      fired = false
+    }
     if (busy || now - previous > 200 || !count) {
       enter('idle')
-      armed = false
-      if (busy || !target || now - target.time > 900) target = null
+      if (busy || now - lastSeen > 200) target = null
     }
     if (busy) return status(busy)
     previous = now
@@ -87,11 +101,15 @@ export function gestures(emit, blocked = () => '') {
       if (now - since > 450) locked = fired = false
       return status('Show your hands')
     }
+    if (now - lastSeen > 200) target = null
+    lastSeen = now
     const [a, b] = landmarks.map((p) => describe(p, aspect))
+    previousPose = b ? null : a.fist ? 'collapse' : a.peace ? 'nova' : null
+    if (previousPose !== confirmation?.mode) heldAtRequest = false
+    if (!a.point) ui.clear?.()
     if (b) {
       pairUntil = now + 320
       locked = true
-      armed = false
       target = null
       const span = Math.hypot((a.x - b.x) * aspect, a.y - b.y)
       const separated = span > (a.size + b.size) * 0.64
@@ -137,13 +155,22 @@ export function gestures(emit, blocked = () => '') {
       enter('pause')
       return status('Paused · open palm to resume')
     }
+    if (a.fist || a.peace) {
+      target = null
+      const action = a.fist ? 'collapse' : 'nova'
+      if (confirmation?.mode === action && heldAtRequest) return status('Release, then confirm')
+      if (confirmation?.mode === action)
+        return hold(action, a.fist ? 'Black hole' : 'Supernova')
+      if (a.fist && mode !== 'stop') ui.stop?.()
+      enter('stop')
+      return status(a.fist ? 'Stopped' : 'Choose Supernova first')
+    }
     if (a.open) {
       locked = false
       target = null
     }
     if (target && now - target.time > 900) target = null
     if ((target && a.confirm) || a.grip(mode === 'select' || mode === 'grab')) {
-      armed = false
       if (target || mode === 'select') {
         if (enter('select') >= 100 && target) {
           emit({ type: 'select', x: target.x, y: target.y, star: target.star })
@@ -167,50 +194,45 @@ export function gestures(emit, blocked = () => '') {
       return status('Paused')
     }
     if (target && !a.point) return status('Locked · pinch to focus')
-    if (a.fist || a.peace) {
-      target = null
-      if (!armed) {
-        enter('pause')
-        return status('Show an open palm first')
-      }
-      return a.fist ? hold('collapse', 'Black hole') : hold('nova', 'Supernova')
-    }
     if (a.point) {
       enter('point')
-      cursor ??= { ...a.tip }
-      cursor.x = mix(cursor.x, a.tip.x, 0.47)
-      cursor.y = mix(cursor.y, a.tip.y, 0.47)
+      const height = globalThis.innerHeight || 800
+      const width = globalThis.innerWidth || height * aspect
+      cursor = filterTip(cursor, a.tip.x * width, a.tip.y * height, now)
+      const pos = { x: cursor.x / width, y: cursor.y / height }
+      if (ui.point?.(cursor.x, cursor.y, now)) {
+        target = anchor = null
+        return status('Point and hold to activate')
+      }
       // Freeze the actual star, not just a pixel. Bending the index finger
       // to meet the thumb otherwise drags the hover to a different star.
       if (target) {
-        const drift = Math.hypot((cursor.x - target.x) * aspect, cursor.y - target.y)
-        if (drift < 0.055) {
+        const drift = Math.hypot(cursor.x - target.x * width, cursor.y - target.y * height)
+        if (drift < 42) {
           target.time = now
           target.departed = null
         } else target.departed ??= now
         if (target.departed == null || now - target.departed < 180) {
-          emit({ type: 'point', x: target.x, y: target.y, settled: true, star: target.star })
-          return status('Locked · pinch to focus')
+          const kept = emit({ type: 'point', x: target.x, y: target.y, settled: true, star: target.star })
+          if (kept !== null) return status('Locked · pinch to focus')
         }
         target = null
         anchor = null
       }
-      if (!anchor || Math.hypot((cursor.x - anchor.x) * aspect, cursor.y - anchor.y) > Math.max(.02, a.size * .2)) {
+      if (!anchor || Math.hypot(cursor.x - anchor.x, cursor.y - anchor.y) > 22) {
         anchor = { ...cursor }
         since = now
       }
       const settled = now - since >= 180
-      const star = emit({ type: 'point', ...cursor, settled })
+      const star = emit({ type: 'point', ...pos, settled })
       if (settled && star !== null) {
-        armed = false
-        target = { ...cursor, time: now, star }
+        target = { ...pos, time: now, star }
         return status('Locked · pinch to focus')
       }
-      return status(star === null ? 'Point at a star' : 'Point')
+      return status(star === null ? 'Point at an object' : 'Point')
     }
     if (a.open) {
       if (enter('palm') < 150) return status('Open palm')
-      armed = true
       fired = false
       const { x, y } = a
       if (!anchor || Math.hypot(x - anchor.x, y - anchor.y) > 0.34) {
@@ -246,7 +268,7 @@ export function gestures(emit, blocked = () => '') {
   }
 }
 
-export function createHands(emit, blocked) {
+export function createHands(emit, blocked, ui) {
   let session = 0,
     video,
     stream,
@@ -297,7 +319,7 @@ export function createHands(emit, blocked) {
       })
       if (session !== id) return detector.close()
       model = detector
-      const process = gestures(emit, blocked)
+      const process = gestures(emit, blocked, ui)
       let previous = -1000,
         lastFrame = -1
       status('Show your hands')
@@ -313,6 +335,10 @@ export function createHands(emit, blocked) {
         lastFrame = video.currentTime
         try {
           const result = detector.detectForVideo(video, now)
+          if (document.hidden || !document.hasFocus()) {
+            process([], 1, now)
+            return
+          }
           emit({ type: 'landmarks', points: result.landmarks })
           process(result.landmarks, video.videoWidth / video.videoHeight, now)
         } catch (error) {
