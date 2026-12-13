@@ -1,0 +1,65 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { archiveWorld, prepareWorlds } from '../planet-data.js'
+import { objectFact } from '../classification.js'
+import { stateAt } from '../orbits.js'
+
+const snapshot = JSON.parse(readFileSync(new URL('../public/hosts.json', import.meta.url)))
+const worlds = snapshot.hosts.flatMap(([id, , , , , , , mass, temperature, rows, solarRadii]) =>
+  prepareWorlds(
+    { id, mass, temperature, solarRadii },
+    rows.map((row) => archiveWorld(row, snapshot.references)),
+  ),
+)
+
+test('archive preserves missing values, sources, limits and real zeros', () => {
+  assert.equal(snapshot.version, 2)
+  assert.equal(snapshot.hosts.length, 4840)
+  assert.equal(worlds.length, 6449)
+  assert.equal(worlds.filter((p) => p.au === null).length, 498)
+  assert.equal(worlds.filter((p) => p.days === null).length, 352)
+  assert.equal(worlds.filter((p) => p.days === null && p.au === null).length, 7)
+  assert.equal(worlds.filter((p) => p.earthRadii === null).length, 49)
+  assert.equal(worlds.filter((p) => p.eccentricity === 0).length, 3146)
+  for (const p of worlds) {
+    assert.equal(p.spinDays, null)
+    assert.ok(p.radius > 0)
+    if (p.elements.illustrative) continue
+    const state = stateAt(p, 22)
+    assert.ok([...state.position, ...state.velocity].every(Number.isFinite))
+  }
+  const b = worlds.find((p) => p.name === 'Proxima Cen b')
+  assert.equal(b.massProvenance, 'Msini')
+  assert.equal(b.surface.density, null)
+  assert.equal(b.estimatedRadius, true)
+  const e = worlds.find((p) => p.name === 'TRAPPIST-1 e')
+  assert.ok(e.surface.density > 4)
+  assert.ok(e.inclination > 89 && Math.abs(e.tilt) < 0.05)
+  assert.match(e.sources.eccentricity, /adsabs/)
+  assert.ok(worlds.some((p) => p.limits.au === -1))
+  assert.ok(worlds.some((p) => p.limits.earthMasses === 1 && p.surface.density === null))
+})
+
+test('illustrations depend on the planet, independent of sort order and zoom', () => {
+  const host = { id: 'example', mass: 1 }
+  const a = { name: 'a', au: 1, earthRadii: 1, temperature: 170 }
+  const b = { name: 'b', au: 0.5, earthRadii: 8, temperature: 1000 }
+  const [original] = prepareWorlds(host, [a])
+  const [giant, ice, unknown] = prepareWorlds(host, [a, b, { name: 'c' }])
+  assert.deepEqual(original.surface, ice.surface)
+  assert.deepEqual(stateAt(original, 12), stateAt(ice, 12))
+  assert.equal(giant.surface.style, 'bands')
+  assert.equal(ice.surface.style, 'ice')
+  assert.equal(unknown.surface.style, 'haze')
+  assert.notEqual(ice.surface.seed, giant.surface.seed)
+})
+
+test('visitor facts identify uncertain orbits and retain reported separation', () => {
+  const host = { name: 'Test', mass: 1, id: 'fixture' }
+  const fact = (data) => objectFact(host, prepareWorlds(host, [{ name: 'Test b', au: 3, ...data }])[0])
+  assert.match(fact({ days: 365.256 }), /3 AU · Model ≈ 1 AU/)
+  assert.match(fact({ projected: true }), /Projected 3 AU · Illustrative orbit/)
+  assert.match(fact({ limits: { au: -1 } }), /> 3 AU · Illustrative orbit/)
+  assert.match(fact({}), /estimated/)
+})

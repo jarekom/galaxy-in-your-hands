@@ -1,0 +1,100 @@
+import { birthModel, formationAt, maturity, readyAt } from './formation.js'
+import { stellarEvent } from './stellar-events.js'
+import { resolveSystem } from './systems.js'
+export { orbitalPhase } from './orbits.js'
+
+export function available(star, world, time) {
+  if (star.mode === 'birth') return time >= star.start + readyAt(world.index)
+  if (!star.event) return true
+  const record = star.event.worlds[world.index]
+  return record?.id === world.id && !(time >= record.retire)
+}
+
+export function canTransform(star) {
+  return !!star?.id && !star.core && star.mode === 'star' && !star.event
+}
+
+export function experimentNote(star) {
+  if (
+    (star.mass > 0 && star.mass < 8) ||
+    star.classification?.type === 'White dwarf' ||
+    ['Yellow dwarf', 'Orange dwarf', 'Red dwarf'].includes(star.classification?.type)
+  )
+    return 'This star would not undergo core collapse on its own.'
+  return 'This fictional event may be impossible for this star.'
+}
+
+export function createSession(seed = Math.random()) {
+  let request = null,
+    pending = null
+  let births = 0
+  const forming = new Set()
+  const matches = (command, star) => canTransform(star) && command.targetId === star.id
+  function cancel() {
+    request = pending = null
+  }
+  return {
+    get request() {
+      return request
+    },
+    get pending() {
+      return pending
+    },
+    cancel,
+    preview(star, mode, now) {
+      if (request || pending || !canTransform(star) || !['nova', 'collapse'].includes(mode)) return
+      request = { targetId: star.id, mode, expires: now + 5000 }
+      return request
+    },
+    confirm(star, mode, now, time) {
+      const intent = request
+      request = null
+      if (!intent || now >= intent.expires || mode !== intent.mode || !matches(intent, star)) return false
+      pending = { targetId: star.id, mode, at: time + 0.95 }
+      return true
+    },
+    commit(star, time, framed, system) {
+      if (!pending) return
+      if (!matches(pending, star)) return cancel()
+      if (time < pending.at || !framed) return
+      system ??= resolveSystem(star)
+      star.event = stellarEvent(star, system, pending.mode, time)
+      star.mode = pending.mode
+      star.start = time
+      pending = null
+      return star.event
+    },
+    beginBirth(galaxy, time) {
+      const number = ++births
+      const star = {
+        id: galaxy + ':session:' + number,
+        galaxy,
+        source: 'Simulation',
+        mode: 'birth',
+        start: time + 1,
+        name: 'Genesis ' + String(number).padStart(2, '0'),
+        ...birthModel(seed + ':' + number),
+      }
+      forming.add(star)
+      return star
+    },
+    skipBirth(star, time) {
+      if (forming.has(star)) star.start = time - maturity
+    },
+    // Consume sound cues off screen too, so returning never replays ignition.
+    advanceBirths(time, onMature, onCue) {
+      for (const star of forming) {
+        if (time < star.start) continue
+        const stage = formationAt(time - star.start)
+        if (star.lastStage !== stage.start) {
+          star.lastStage = stage.start
+          if (stage.cue) onCue?.(star, stage.cue)
+        }
+        if (!stage.mature) continue
+        star.mode = 'star'
+        forming.delete(star)
+        onMature(star)
+      }
+    },
+  }
+}

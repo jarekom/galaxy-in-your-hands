@@ -3,19 +3,24 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 
 const vizier = 'https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source='
-const sql =
-  'select pl_name,hostname,hip_name,hd_name,ra,dec,sy_dist,st_spectype,st_mass,st_teff,pl_orbsmax,pl_orbper,pl_rade from pscomppars where sy_dist is not null'
-function rows(file, url, columns, delimiter = ',') {
-  const data = process.argv[2]
+function read(file, url) {
+  return process.argv[2]
     ? readFileSync(process.argv[2] + '/' + file, 'utf8')
     : execFileSync('curl', ['-fsSL', url], { encoding: 'utf8', maxBuffer: 50000000 })
-  return data
+}
+function rows(file, url, columns, delimiter = ',') {
+  return read(file, url)
     .trim()
     .split(/\r?\n/)
     .filter((line) => line && !line.startsWith('#'))
     .slice(delimiter === ',' ? 1 : 3)
     .map((line) => {
-      const values = line.split(delimiter).map((v) => v.trim().replace(/^"|"$/g, ''))
+      const values =
+        delimiter === ','
+          ? [...line.matchAll(/(?:^|,)("(?:[^"]|"")*"|[^,]*)/g)].map((m) =>
+              m[1].replace(/^"|"$/g, '').replaceAll('""', '"'),
+            )
+          : line.split(delimiter).map((v) => v.trim())
       if (values.length !== columns) throw Error('Unexpected columns in ' + file)
       return values
     })
@@ -40,25 +45,87 @@ for (const [ra, dec, , , , , , , flag, temp, lum, lggs] of red) {
 }
 write('andromeda', m31)
 
-const exo = rows(
-  'exo.csv',
-  'https://exoplanetarchive.ipac.caltech.edu/TAP/sync?query=' + encodeURIComponent(sql) + '&format=csv',
-  13,
+// TAP JSON preserves quoted fields and distinguishes nulls from real zeros.
+const fields = ['pl_orbsmax', 'pl_orbper', 'pl_rade', 'pl_orbeccen', 'pl_orbincl', 'pl_bmasse', 'pl_eqt']
+const stellar = ['st_mass', 'st_rad', 'st_teff']
+const columns = [
+  'pl_name',
+  'hostname',
+  'hip_name',
+  'hd_name',
+  'ra',
+  'dec',
+  'sy_dist',
+  'st_spectype',
+  'pl_bmassprov',
+  'discoverymethod',
+  ...[...fields, ...stellar].flatMap((k) => [k, k + 'lim', k + '_reflink']),
+]
+const sql = 'select ' + columns.join(',') + ' from pscomppars where sy_dist is not null'
+const exo = JSON.parse(
+  read(
+    'exo.json',
+    'https://exoplanetarchive.ipac.caltech.edu/TAP/sync?query=' + encodeURIComponent(sql) + '&format=json',
+  ),
 )
+const references = new Map()
+function metadata(row, keys) {
+  const limits = keys.map((k) => row[k + 'lim'])
+  const refs = keys.map((k) => {
+    const link = row[k + '_reflink']
+    if (!link) return null
+    const href = link.match(/href=["']?([^"' >]+)/i)?.[1]
+    if (!href) throw Error('Invalid reference for ' + row.pl_name)
+    const url = new URL(href, 'https://exoplanetarchive.ipac.caltech.edu').href
+    if (!references.has(url)) references.set(url, references.size)
+    return references.get(url)
+  })
+  return [limits, refs]
+}
 const hosts = new Map(),
   hipIds = new Set(),
   hdIds = new Set()
-for (const [name, host, hip, hd, ra, dec, pc, spec, mass, temp, au, days, radius] of exo) {
-  if (!ra || !dec || !(+pc > 0)) continue
-  if (!hosts.has(host)) hosts.set(host, [host, hip, hd, +ra, +dec, +pc, spec, +mass, +temp, []])
-  hosts.get(host)[9].push([name, +au, +days, +radius])
+for (const row of exo) {
+  if (columns.some((k) => !(k in row))) throw Error('Incomplete archive response')
+  const { hostname: host, hip_name: hip, hd_name: hd, ra, dec, sy_dist: pc } = row
+  if (ra == null || dec == null || !(pc > 0)) continue
+  if (!hosts.has(host))
+    hosts.set(host, [
+      host,
+      hip,
+      hd,
+      ra,
+      dec,
+      pc,
+      row.st_spectype,
+      row.st_mass,
+      row.st_teff,
+      [],
+      row.st_rad,
+      ...metadata(row, stellar),
+    ])
+  hosts
+    .get(host)[9]
+    .push([
+      row.pl_name,
+      ...fields.map((k) => row[k]),
+      row.pl_bmassprov,
+      row.discoverymethod,
+      ...metadata(row, fields),
+    ])
   hipIds.add(hip)
   hdIds.add(hd)
 }
-write(
-  'hosts',
-  [...hosts.values()].sort((a, b) => a[5] - b[5]),
+const snapshot = { version: 2, fields, stellar, references: [...references.keys()] }
+const records = [...hosts.values()].sort((a, b) => a[5] - b[5])
+writeFileSync(
+  'public/hosts.json',
+  JSON.stringify(snapshot).slice(0, -1) +
+    ',"hosts":[\n' +
+    records.map((r) => JSON.stringify(r)).join(',\n') +
+    '\n]}\n',
 )
+console.log('hosts', records.length, 'planets', exo.length)
 const stars = []
 const hyg = rows(
   'hyg.csv',

@@ -167,9 +167,12 @@ export function createGalaxy(renderer, catalogue, uniforms) {
   }
   const sky = new T.Group()
   if (!milky) sky.add(layer(16000, 'sky'), layer(240, 'distant'))
-  function extinguish(i) {
+  function extinguish(star) {
+    const i = star.index
+    if (!star.event || targets[i] !== star) return
     const tint = beacons.geometry.getAttribute('rgb')
     tint.setXYZ(i, 0, 0, 0)
+    tint.addUpdateRange(i * 3, 3)
     tint.needsUpdate = true
   }
   return { ...catalogue, root, sky, extinguish, setDetail }

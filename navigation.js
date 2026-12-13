@@ -6,7 +6,7 @@ export function zoomLevels(base, unit, aspect, planet) {
   const size = unit / Math.min(1, aspect)
   const system = 1.66 * size
   const world = planet ? 1.48 * planet.radius * (planet.rings ? 2 : 1) * size : 0
-  return { world, system, planetExit: 1.25 * size, mapEntry: 10 * size, mapLimit: base / (10 * size) }
+  return { world, system, planetEntry: 1.14 * size, planetExit: 1.25 * size, mapEntry: 10 * size, mapLimit: base / (10 * size) }
 }
 
 export function pullBack(levels, base, distance, maxFocus = 2.6) {
@@ -36,4 +36,30 @@ export function neighbours(galaxy, star) {
     if (nearest.length > 3) nearest.pop()
   }
   return nearest
+}
+
+// Each input changes effective distance once. Separate inward and outward
+// thresholds prevent tracking noise from bouncing between coordinate frames.
+export function zoomStep(levels, base, distance, ratio, view, anchored, maxFocus = 2.6) {
+  const goal = distance / ratio
+  if (ratio <= 1) {
+    // An aimed planet is only a candidate. Reversing before entry must
+    // never select it. Keep a small overlap at the outer boundary too.
+    if (view === 'map') return { view, scale: Math.max(0.5, base / goal) }
+    if (view === 'system' && goal < levels.mapEntry * 1.04)
+      return { view, scale: levels.system / goal }
+    return pullBack(levels, base, goal, maxFocus)
+  }
+  if (view === 'map' && (!anchored || goal >= levels.mapEntry))
+    return { view, scale: Math.min(base / goal, levels.mapLimit) }
+  if (levels.world && (view === 'planet' || goal < levels.planetEntry))
+    return { view: 'planet', scale: Math.min(maxFocus, levels.world / goal) }
+  return { view: 'system', scale: Math.min(maxFocus, levels.system / goal) }
+}
+
+export function magnification(base, distance) {
+  const value = base / distance
+  if (value >= 1e6) return (value / 1e6).toFixed(2) + 'M×'
+  if (value >= 1e3) return (value / 1e3).toFixed(1) + 'k×'
+  return value.toFixed(1) + '×'
 }

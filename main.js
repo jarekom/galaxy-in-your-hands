@@ -1,12 +1,21 @@
+import changelog from './CHANGELOG.md?raw'
+import { handControls } from './targeting.js'
 import * as T from 'three'
 import { buildCatalogue, MW } from './catalog.js'
 import { createSearch } from './destinations.js'
+import { objectFact, starLabel, starType } from './classification.js'
+import { available, canTransform, createSession, experimentNote } from './session.js'
+import { formationAt, maturity } from './formation.js'
+import { canPass, diskReady, flashDelay, outcome, scenario, sendOnPass, shellRadius } from './stellar-events.js'
 import { closeUpScale, homeOrientation, lens } from './morphology.js'
-import { neighbours, overviewWeight, pullBack, zoomLevels } from './navigation.js'
+import { magnification, neighbours, overviewWeight, zoomStep, zoomLevels } from './navigation.js'
 import { createGalaxy } from './galaxy.js'
 import { createAudio } from './audio.js'
+import { createProgress } from './progress.js'
+import { setupPreferences } from './preferences.js'
 import { createHands, drawHands } from './hands.js'
 import { createPlanets } from './planets.js'
+import { resolveSystem } from './systems.js'
 import { createStar } from './star.js'
 import { createTutorial } from './tutorial.js'
 import { createTrails } from './trails.js'
@@ -41,11 +50,16 @@ function start(data) {
   milkyWay.root.position.x = 210
   milkyWay.root.visible = false
   let destination, flight, systemShown, worldShown
-  const search = createSearch(galaxies, travel)
+  const session = createSession()
+  const search = createSearch(galaxies, travel, cancelEvent, () => time)
   const audio = createAudio()
   const tutorial = createTutorial()
   const trails = createTrails($('trails'))
-  const planets = createPlanets()
+  const options = new URLSearchParams(window.location.search)
+  const generated = options.get('systems') !== 'off'
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const planets = createPlanets(options.get('effects') !== 'low', reduced)
+  let system
   scene.add(root, milkyWay.root, sky, planets.object)
   const clamp = T.MathUtils.clamp
   const rotation = homeOrientation(false)
@@ -78,9 +92,8 @@ function start(data) {
     hover,
     pinned = false,
     hold = 0,
-    wheelPivot,
-    depthOffset = 0,
-    pending
+    pivot,
+    depthOffset = 0
   let toastTimer
   function message(text) {
     $('notice').textContent = text
@@ -99,8 +112,13 @@ function start(data) {
   }
   resize()
   window.addEventListener('resize', resize)
+  // Leave room for wrapped catalogue names and orbital qualifications on narrow screens.
+  new ResizeObserver(([entry]) => {
+    $('worlds').style.setProperty('--fact-height', entry.contentRect.height + 'px')
+  }).observe(document.querySelector('.info'))
 
   const active = new Set()
+  const markers = new Set()
   for (const g of galaxies) {
     g.core.fx = createStar()
     scene.add(g.core.fx.object)
@@ -110,7 +128,7 @@ function start(data) {
     return position.copy(star.point).applyQuaternion(root.quaternion).add(root.position).project(camera)
   }
   const fresh = (s) => s.mode === 'star'
-  function closest(x = 0.5, y = 0.5, accept = () => true, preferred) {
+  function closest(x = 0.5, y = 0.5, accept = () => true, preferred, slack = 44) {
     let best,
       score = Infinity
     for (const star of stars) {
@@ -125,18 +143,42 @@ function start(data) {
         score = weight
       }
     }
-    return score > 44 ? undefined : best
+    return score > slack ? undefined : best
   }
-  function point(x, y, hand, settled = false, star) {
-    if (focused || flight) return null
+  function clearTarget() {
+    hover = pivot = null
+    pinned = false
+  }
+  const selectable = world => available(focused, world, time)
+  function pick(x, y, slack) {
+    if (destination || flight) return
+    if (focused) return planets.pick(focused, system.worlds, camera, x, y, slack)
+    return closest(x, y, undefined, time < hold ? hover : null, slack)
+  }
+  function point(x, y, hand, settled = false, locked) {
+    if (destination || flight) return null
     if (!hand && pinned && time < hold) return
-    const next = star ?? closest(x, y, undefined, hand && time < hold ? hover : null)
+    if (locked && (focused ? !system.worlds.includes(locked) || !selectable(locked) : locked.galaxy !== galaxy.name)) return null
+    const next = locked || pick(x, y, hand ? 30 : 14)
     if (next && hover !== next && time > hold) audio.play('hover')
-    if (next !== wheelPivot) wheelPivot = null
+    if (next !== pivot && (settled || !hand)) pivot = null
     hover = next
     pinned = settled && !!next
-    hold = time + (pinned ? 1 : hand ? 0.42 : 1.2)
+    hold = time + (pinned ? 1.5 : hand ? 0.42 : 1.2)
     return next ?? null
+  }
+  function select(target) {
+    if (!target || flight || destination) return
+    cancelEvent()
+    if (!focused && target.galaxy === galaxy.name) focus(target)
+    else if (focused && system.worlds.includes(target) && selectable(target)) {
+      clearTarget()
+      momentum.set(0, 0)
+      pan.set(0, 0, 0)
+      destination = target
+      scale = 1
+      audio.play('focus')
+    }
   }
   function selectedStar(accept = fresh) {
     if (time < hold && hover && accept(hover)) return hover
@@ -147,17 +189,27 @@ function start(data) {
     const index = hosts.indexOf(focused)
     travel({ galaxy: milkyWay, star: hosts[(index + 1) % hosts.length] })
   }
-  // Only marked events and the nucleus need permanent effect objects.
+  // Reuse one close-up across all visits. Only the two cores are permanent.
   let preview
   function releasePreview() {
-    if (!focused || focused.marker || focused === nucleus) return
+    planets.release()
+    system = systemShown = worldShown = null
+    $('worlds').replaceChildren()
+    if (!focused || focused === nucleus) return
     preview = focused.fx
     preview.object.visible = false
     active.delete(focused)
     focused.fx = null
   }
-  function focus(star) {
+  function visitSystem(star, resolved) {
+    system = resolved ?? resolveSystem(star, generated)
+    systemShown = null
+    if (system.simulated) search.discover(star, system.worlds)
+  }
+  function focus(star, continuous = false, resolved) {
     if (!star || flight) return
+    $('notice').style.opacity = 0
+    cancelEvent()
     destination = null
     momentum.set(0, 0)
     if (!focused) {
@@ -172,17 +224,19 @@ function start(data) {
       active.add(star)
     }
     focused = star
+    visitSystem(star, resolved)
     orbit.set(0, 0)
     view.copy(orbit)
     returnProgress = 1
-    pending = null
     pan.set(0, 0, 0)
     scale = 1
-    hover = null
-    suppressHandsUntil = time + 0.95
+    clearTarget()
+    suppressHandsUntil = continuous ? time : time + 0.95
     audio.play('focus')
   }
   function reset(restore = false) {
+    cancelEvent()
+    clearTarget()
     if (flight) {
       flight = null
       $('flight').hidden = true
@@ -205,9 +259,9 @@ function start(data) {
       suppressHandsUntil = time + 0.7
     }
     releasePreview()
-    focused = pending = hover = null
+    focused = hover = null
     if (!restore) {
-      wheelPivot = null
+      pivot = null
       depthOffset = 0
       neighbourhood = null
     }
@@ -224,69 +278,146 @@ function start(data) {
   function markStar(star) {
     star.marker?.remove()
     const button = document.createElement('button')
-    button.className = 'marker ' + star.mode
-    button.append($(star.mode).querySelector('svg').cloneNode(true))
-    button.title =
-      { nova: 'Supernova remnant', collapse: 'Black hole', birth: 'New star' }[star.mode] + ' · ' + star.name
+    const icon = star.mode === 'star' ? 'birth' : star.mode
+    button.className = 'marker ' + icon
+    button.append($(icon).querySelector('svg').cloneNode(true))
+    button.title = starType(star) + ' · ' + star.name
     button.setAttribute('aria-label', button.title)
     button.onclick = () => focus(star)
+    button.hidden = true
     $('remnants').append(button)
     star.marker = button
+    markers.add(star)
   }
-  let births = 0
   function birth(x = 0.64, y = 0.42) {
-    if (flight || pending || focused?.mode === 'birth') return
+    if (flight || session.pending || focused?.mode === 'birth') return
     const anchor = closest(x, y)
-    const phase = ++births * 2.4
-    const point = (anchor?.point.clone() ?? new T.Vector3()).add(
+    const star = session.beginBirth(galaxy.name, time)
+    const phase = (markers.size + 1) * 2.4
+    star.point = (anchor?.point.clone() ?? new T.Vector3()).add(
       new T.Vector3(3 * Math.cos(phase), 3 * Math.sin(phase), 1.5).multiplyScalar(galaxy.unit),
     )
-    const star = {
-      point,
-      mode: 'birth',
-      galaxy: galaxy.name,
-      source: 'Simulation',
-      name: 'Genesis ' + String(births).padStart(2, '0'),
-      kind: 'Young massive star',
-      temperature: 31200,
-      mass: 28,
-      outcome: 'collapse',
-      color: new T.Color('#89caff'),
-      start: time + 1,
-    }
+    star.color = new T.Color(star.appearance.tint)
     stars.push(star)
-    search.refresh()
+    search.refresh(star)
     focus(star)
+    if (reduced) {
+      center.copy(star.point).applyQuaternion(root.quaternion).add(root.position)
+      distance = focusDistance()
+    }
     markStar(star)
-    suppressHandsUntil = time + 4.5
+  }
+  const confirmDialog = $('confirm-event')
+  let confirmTimer
+  function cancelEvent() {
+    clearTimeout(confirmTimer)
+    session.cancel()
+    if (confirmDialog.open) confirmDialog.close()
   }
   function trigger(mode) {
-    if (flight) return
-    const eligible = (s) => fresh(s) && s.outcome === mode
-    const eventName = mode === 'nova' ? 'Supernova' : 'Black hole'
-    if (
-      pending ||
-      focused?.mode === 'birth' ||
-      (focused?.mode === 'collapse' && time - focused.start < 7) ||
-      (focused?.mode === 'nova' && time - focused.start < 5)
-    )
-      return
-    if (!focused || !eligible(focused)) {
-      const next = selectedStar(eligible)
-      if (!next) return message('No matching stars remain · Reload to start again')
-      message(eventName + ' simulation · Moving to ' + next.name + ' · ' + next.kind)
-      focus(next)
-      pending = { mode, at: time + (galaxy === milkyWay ? 2.1 : 1.45) }
-    } else {
-      message(eventName + ' simulation · ' + focused.name)
-      pending = { mode, at: time + (distance > 2 * galaxy.unit ? 0.95 : 0) }
-    }
+    if (flight || session.request || session.pending) return
+    if (!focused) return message('Focus a star or planet first')
+    if (!canTransform(focused)) return message(focused.mode === 'birth'
+      ? 'Wait for the star to finish forming' : 'Choose a star instead of a remnant or galaxy core')
+    if (!session.preview(focused, mode, performance.now())) return
+    stopMotion()
+    const action = mode === 'nova' ? 'Supernova' : 'Black hole'
+    label('event-title', action + ' · ' + focused.name)
+    const pose = mode === 'nova' ? 'a V sign' : 'a fist'
+    const host = destination ? (destination.simulated ? 'Simulated planet ' : '') + destination.name + ' orbits this star. ' : ''
+    const model = scenario(focused, system, mode)
+    const result = mode === 'collapse'
+      ? 'Same mass, no kick. Orbits stay intact.'
+      : 'A flash heats planets. The shell can eject or destroy them.'
+    label('event-description', host + experimentNote(focused) + ' ' + result + ' ' + massLabel(model))
+    label('event-instructions', 'Confirm within five seconds or hold ' + pose + ' for one second. Reload to undo.')
+    confirmDialog.showModal()
+    confirmTimer = setTimeout(cancelEvent, 5000)
+  }
+  function confirmEvent(mode) {
+    clearTimeout(confirmTimer)
+    confirmDialog.close()
+    if (!session.confirm(focused, mode, performance.now(), time)) return
+    tutorial.observe({ type: mode })
+    destination = null
+    clearTarget()
     scale = 1
     pan.set(0, 0, 0)
-    suppressHandsUntil = pending.at + (mode === 'nova' ? 1.9 : 4.4)
   }
-  // Move along the projected disk. At grazing angles taper the correction
-  // so crossing the edge-on view cannot send the camera to infinity.
+  $('run-event').onclick = () => confirmEvent(session.request?.mode)
+  $('cancel-event').onclick = confirmDialog.oncancel = cancelEvent
+
+  function massLabel(model) {
+    const mass = (value) => Number(value.toPrecision(3)) + ' M☉'
+    return (model.assumed ? 'Assumed ' : '') + mass(model.mass) + ' → ' + mass(model.remnant)
+  }
+  const experiment = $('experiment')
+  function openExperiment(pass) {
+    if (!focused?.event || flight) return
+    stopMotion()
+    const event = focused.event
+    const nova = event.mode === 'nova'
+    label('experiment-title', focused.name + ' · ' + starType(focused))
+    const energy = (joules) => {
+      const [value, power] = joules.toExponential(1).split('e+')
+      return Number(value) + ' × 10' + power.replace(/\d/g, (n) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[n]) + ' J'
+    }
+    const description = nova
+      ? (event.massive ? 'Illustrative pulsar. ' : 'Hypothetical explosion with a generic remnant. ') +
+        'Symmetric mass loss at shell passage, no kick. ' +
+        energy(event.radiation) +
+        ' of light and ' +
+        energy(event.kinetic) +
+        ' in ejecta at ≈ ' +
+        Math.round(event.speed / 1000).toLocaleString('en') +
+        ' km/s. We assume planets absorb 1–5% of the energy that strikes them. Missing data limit the estimate.'
+      : 'Mass stays constant. With no kick or drag, the planets keep their paths. The glowing disk and inspection light are illustrations.'
+    label('model', massLabel(event) + '  ·  ' + description)
+    $('encounter').hidden = !pass || !canPass(event, destination, time)
+    if (!$('encounter').hidden) label('pass-title', 'Send ' + destination.name + ' on a close pass')
+    $('outcomes').replaceChildren()
+    for (const record of event.worlds) {
+      const row = document.createElement('div')
+      const name = document.createElement('span')
+      name.textContent = record.name
+      row.append(name, document.createElement('span'))
+      $('outcomes').append(row)
+    }
+    label(
+      'pass-help',
+      !nova && event.worlds.length && !pass
+        ? 'After the disk forms, select a planet and choose Close pass. The model needs a known orbit, mass and radius.'
+        : '',
+    )
+    updateOutcomes()
+    experiment.showModal()
+  }
+  function updateOutcomes() {
+    focused.event.worlds.forEach((record, i) => {
+      const cell = $('outcomes').children[i].lastChild
+      const state = outcome(record, time)
+      if (cell.textContent !== state) cell.textContent = state
+    })
+  }
+  function launchPass(ratio) {
+    experiment.close()
+    if (!sendOnPass(focused.event, destination, time, ratio))
+      return message('Close pass unavailable for this orbit')
+    search.changed(focused.event)
+    const framing = clamp(2.65 / destination.orbit, 1, 1.65)
+    reset(true)
+    if (!reduced) scale = framing
+  }
+  $('done').onclick = () => experiment.close()
+  $('pass').onclick = () => openExperiment(true)
+  $('results-button').onclick = () => openExperiment(false)
+  $('graze').onclick = () => launchPass(0.92)
+  $('deep').onclick = () => launchPass(0.45)
+  $('skip').onclick = () => {
+    if (!flight) session.skipBirth(focused, time)
+  }
+
+  // Taper the tilted disk correction near grazing angles.
   const normal = new T.Vector3()
   function diskDepth() {
     normal.copy(axis).applyQuaternion(root.quaternion)
@@ -307,61 +438,82 @@ function start(data) {
     pan.add(position.copy(focused.point).applyQuaternion(root.quaternion))
     depthOffset = pan.z - diskDepth()
     releasePreview()
-    focused = destination = hover = wheelPivot = null
+    focused = destination = hover = pivot = null
     pinned = false
     momentum.set(0, 0)
     returnProgress = 1
   }
   function zoom(ratio, hand = false, x = 0.5, y = 0.5) {
-    if (flight || pending) return
+    if (flight || session.request) return
+    if (session.pending) cancelEvent()
     const before = scale
-    const limits = levels()
+    const inward = ratio > 1
+    const viewName = destination ? 'planet' : focused ? 'system' : 'map'
+    const previousDistance = (focused ? focusDistance() : base) / scale
+    if (inward && !destination && !pivot) {
+      // A hand lock survives the switch from pointing to a two-handed pinch.
+      // Otherwise pick at the stroke origin. Never substitute a distant star.
+      const locked = pinned && time < hold && hover
+      const candidate = locked || pick(x, y, hand ? 30 : 14)
+      pivot = candidate || (!focused && neighbourhood) || null
+      if (pivot && !focused) neighbourhood = null
+    }
+    const world = destination || (focused && inward && pivot)
+    const limits = zoomLevels(base, galaxy.unit, camera.aspect, world)
+    const next = zoomStep(limits, base, previousDistance, ratio, viewName, !!pivot, focused?.mode === 'nova' ? 7 : 2.6)
     if (focused) {
-      const goal = (limits.world || limits.system) / (scale * ratio)
-      const next = pullBack(limits, base, goal, focused.mode === 'nova' ? 7 : 2.6)
-      scale = next.scale
       pan.multiplyScalar(Math.min(1, 1 / ratio))
-      if (destination && next.view !== 'planet') {
-        // Preserve this planet's orbital phase as the other orbits appear.
-        view.x = orbit.x = -1.09 - destination.phase - time * (destination.days ? 12 / destination.days : 0)
+      if (next.view === 'map') leaveCloseUp()
+      else if (next.view === 'planet' && !destination) {
+        destination = world
+        clearTarget()
+      } else if (next.view === 'system' && destination) {
+        pivot = destination
         destination = null
       }
-      if (next.view === 'map') leaveCloseUp()
-      if (Math.abs(1 - ratio) > 0.035) audio.play(ratio > 1 ? 'zoomIn' : 'zoomOut')
-      return
+      scale = next.scale
+    } else if (next.view === 'system') {
+      focus(pivot, true)
+      scale = next.scale
+    } else {
+      scale = next.scale
+      if (!pivot && inward && scale === limits.mapLimit) message('Point at a star to keep zooming')
+      zoomMap(before, x, y)
     }
-    if (neighbourhood && ratio > 1 && before * ratio > limits.mapLimit) {
-      const next = limits.system * before * ratio / base
-      focus(neighbourhood)
-      scale = Math.min(next, 2.6)
-      suppressHandsUntil = time
-      return
+    if (pivot && inward) {
+      hover = pivot
+      hold = time + 1.5
     }
-    scale = clamp(before * ratio, 0.5, limits.mapLimit)
+    if (Math.abs(1 - ratio) > 0.035) audio.play(inward ? 'zoomIn' : 'zoomOut')
+  }
+  function zoomMap(before, x, y) {
+    if (pivot && scale < before) {
+      neighbourhood = pivot
+      pivot = null
+    }
     if (neighbourhood) {
       // Reverse through the same field until the user pans elsewhere.
       const weight = overviewWeight(scale) / Math.max(Number.EPSILON, overviewWeight(before))
       pan.multiplyScalar(weight)
       depthOffset *= weight
       if (scale <= 1) neighbourhood = null
-    } else if (wheelPivot && !hand && scale >= 1) {
+    } else if (pivot && scale > before) {
       // Follow the actual depth of stars far above or below the disk.
-      const p = position.copy(wheelPivot.point).applyQuaternion(root.quaternion)
+      const p = position.copy(pivot.point).applyQuaternion(root.quaternion)
       const z = diskDepth() + depthOffset
       const depth = (d, z) => d + (z - p.z) / lens(d, base)
       const start = depth(base / before, z)
-      const fraction = scale > before ? 1 - before / scale : 0
+      const fraction = 1 - before / scale
       const nextZ = T.MathUtils.lerp(z, p.z, fraction)
       if (start > 0) {
-        const shift = 1 - depth(base / scale, nextZ) / start
+        const centering = T.MathUtils.smoothstep(scale / levels().mapLimit, 0.24, 1)
+        const shift = 1 - (1 - centering) * depth(base / scale, nextZ) / start
         pan.x = clamp(T.MathUtils.lerp(pan.x, p.x, shift), -70, 70)
         pan.y = clamp(T.MathUtils.lerp(pan.y, p.y, shift), -70, 70)
       }
       depthOffset = nextZ - diskDepth()
-      hover = wheelPivot
-      hold = time + 1.2
     } else {
-      wheelPivot = null
+      pivot = null
       const sx = (x - 0.5) * 0.536 * camera.aspect,
         sy = (0.5 - y) * 0.536
       normal.copy(axis).applyQuaternion(root.quaternion)
@@ -376,11 +528,12 @@ function start(data) {
     }
     if (!neighbourhood && scale < before && scale < 4)
       depthOffset *= overviewWeight(scale) / Math.max(0.001, overviewWeight(before))
-    if (Math.abs(1 - ratio) > 0.035) audio.play(ratio > 1 ? 'zoomIn' : 'zoomOut')
   }
   function move(dx, dy) {
     if (flight) return
-    if (!focused) neighbourhood = wheelPivot = null
+    if (session.pending) cancelEvent()
+    clearTarget()
+    if (!focused) neighbourhood = null
     const unit = ((focused ? focusDistance() : base) / scale) * 0.536
     const limit = focused ? unit * 0.28 : 80
     pan.x = clamp(pan.x - dx * unit * camera.aspect, -limit, limit)
@@ -388,12 +541,13 @@ function start(data) {
   }
   function rotate(dx, dy, roll = 0) {
     if (flight) return
+    if (session.pending) cancelEvent()
+    clearTarget()
     if (focused) {
       orbit.x += dx * 4 + roll
       orbit.y = clamp(orbit.y + dy * 4, -1.2, 1.2)
       return
     }
-    wheelPivot = null
     rotation.premultiply(new T.Quaternion().setFromEuler(new T.Euler(dy * 4, dx * 4, -roll))).normalize()
   }
   function swipe(vx, vy) {
@@ -428,10 +582,10 @@ function start(data) {
     }
   }
   canvas.onpointerup = (e) => {
-    if (drag?.travel < 5 && !drag.button && !focused) {
-      const picked = closest(e.clientX / innerWidth, e.clientY / innerHeight)
-      if (picked) focus(picked)
-      else message('No catalogue star here · Press / to search')
+    if (drag?.travel < 5 && !drag.button && !destination) {
+      const picked = pick(e.clientX / innerWidth, e.clientY / innerHeight, 12)
+      if (picked) select(picked)
+      else if (!focused) message('No catalogue star here · Press / to search')
     }
     if (drag && drag.travel > 76 && e.timeStamp - drag.t < 75 && Math.hypot(drag.vx, drag.vy) > 0.92)
       swipe(drag.vx * 0.66, drag.vy * 0.66)
@@ -440,18 +594,6 @@ function start(data) {
   canvas.onpointercancel = () => (drag = null)
   canvas.onwheel = (e) => {
     e.preventDefault()
-    if (!focused && !flight && galaxy === milkyWay && !wheelPivot && e.deltaY < 0 &&
-        (!neighbourhood || (hover && hover !== neighbourhood && time < hold))) {
-      const x = e.clientX / innerWidth, y = e.clientY / innerHeight
-      const picked = closest(x, y)
-      if (picked) {
-        const p = projected(picked)
-        if (Math.hypot((0.5 + p.x / 2 - x) * innerWidth, (0.5 - p.y / 2 - y) * innerHeight) <= 12) {
-          neighbourhood = null
-          wheelPivot = picked
-        }
-      }
-    }
     zoom(
       Math.exp(-clamp(e.deltaY, -120, 120) * 0.0025),
       false,
@@ -461,14 +603,24 @@ function start(data) {
   }
 
   function handsBlocked() {
-    if ($('atlas').open || $('guide').open) return 'Controls paused'
     if (flight) return 'Travelling'
-    if (pending) return pending.mode === 'nova' ? 'Supernova queued' : 'Black hole queued'
-    if (focused?.mode === 'birth') return 'Star forming'
+    if (session.pending) return session.pending.mode === 'nova' ? 'Supernova queued' : 'Black hole queued'
     if (focused?.mode === 'collapse' && time - focused.start < 7) return 'Black hole forming'
     if (focused?.mode === 'nova' && time - focused.start < 5) return 'Supernova in progress'
     return ''
   }
+  const controls = handControls($('hand-cursor'))
+  function stopMotion() {
+    momentum.set(0, 0)
+    rotation.copy(root.quaternion)
+    orbit.copy(view)
+    clearTarget()
+  }
+  window.addEventListener('blur', () => {
+    controls.clear()
+    cancelEvent()
+    stopMotion()
+  })
   const hands = createHands((e) => {
     if (e.type === 'status') {
       $('status').textContent = e.text
@@ -481,7 +633,12 @@ function start(data) {
     }
     if (e.type === 'error') stopCamera(e.text)
     if (handsBlocked()) return null
-    if (e.type === 'collapse' || e.type === 'nova') return trigger(e.type)
+    if (e.type === 'collapse' || e.type === 'nova') return confirmEvent(e.type)
+    if (session.request) {
+      if (['rotate', 'grab', 'swipe', 'zoom', 'roll'].includes(e.type)) cancelEvent()
+      return null
+    }
+    if ($('atlas').open || $('guide').open || experiment.open || $('preferences').open) return null
     if (time < suppressHandsUntil) return null
     if (e.type === 'birth' && focused) return message('Return to the galaxy to create a star')
     tutorial.observe(e)
@@ -492,10 +649,18 @@ function start(data) {
     if (e.type === 'grab') move(e.dx, e.dy)
     if (e.type === 'zoom') zoom(e.ratio ** 1.25, true, e.x, e.y)
     if (e.type === 'point') return point(e.x, e.y, true, e.settled, e.star)
-    if (e.type === 'select' && !focused && e.star?.galaxy === galaxy.name) focus(e.star)
+    if (e.type === 'select') select(e.star)
     if (e.type === 'birth') birth(e.x, e.y)
-  }, handsBlocked)
+  }, handsBlocked, {
+    ...controls,
+    request: () => session.request,
+    cancel: () => { if (session.request) cancelEvent() },
+    stop: stopMotion,
+  })
   function stopCamera(error) {
+    controls.clear()
+    cancelEvent()
+    stopMotion()
     hands.stop()
     trails.clear()
     drawHands($('skeleton'), [])
@@ -517,17 +682,41 @@ function start(data) {
       stopCamera('Camera unavailable · Check camera permission or use the controls')
     }
   }
-  $('sound').onclick = async () => {
-    const on = await audio.toggle()
-    $('sound').classList.toggle('active', on)
-    $('waves').setAttribute('d', on ? 'M16 8q4 4 0 8m3-11q7 7 0 14' : 'M16 10l5 5m0-5-5 5')
+  const progress = createProgress(galaxies)
+  const renderPlace = setupPreferences(audio, progress, travel, message)
+  let visitedStar, visitedPlanet
+  function recordVisit() {
+    if (flight || (focused === visitedStar && destination === visitedPlanet)) return
+    visitedStar = focused
+    visitedPlanet = destination
+    progress.visit(galaxy, focused, destination)
+    if ($('preferences').open) renderPlace()
   }
   $('full').onclick = () =>
-    document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
+    (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())
+      .catch(() => message('Click Fullscreen or press F to enter fullscreen'))
+  // The deployed guide and GitHub share the same release notes.
+  for (const section of changelog.split(/^## /m).slice(1)) {
+    const [title, ...lines] = section.trim().split(/\r?\n/)
+    const heading = document.createElement('h3')
+    heading.textContent = title
+    const list = document.createElement('ul')
+    for (const line of lines.filter(line => line.startsWith('- '))) {
+      const item = document.createElement('li')
+      item.textContent = line.slice(2)
+      list.append(item)
+    }
+    $('changes').append(heading, list)
+  }
+  $('changes-toggle').onclick = () => {
+    $('changes').hidden = !$('changes').hidden
+    $('changes-toggle').setAttribute('aria-expanded', String(!$('changes').hidden))
+  }
   $('help').onclick = () => $('guide').showModal()
   $('close').onclick = () => $('guide').close()
   $('focus').onclick = () => {
     if (flight) return
+    if (focused && hover && time < hold) return select(hover)
     if (focused) return reset(true)
     if (time < hold && hover) return focus(hover)
     if (neighbourhood) return focus(neighbourhood)
@@ -551,7 +740,7 @@ function start(data) {
     s: 'nova',
     b: 'collapse',
     ' ': 'focus',
-    m: 'sound',
+    m: 'mute',
     c: 'camera',
     f: 'full',
     h: 'help',
@@ -561,7 +750,18 @@ function start(data) {
     '-': 'minus',
   }
   window.addEventListener('keydown', (e) => {
-    if ($('atlas').open || e.defaultPrevented) return
+    if (session.request || $('atlas').open || experiment.open || e.defaultPrevented) return
+    if ($('preferences').open) {
+      if (e.key.toLowerCase() === 'm' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) $('mute').click()
+      return
+    }
+    if (session.pending && e.key === 'Escape') return cancelEvent()
+    if (!$('player').hidden && e.key === 'Escape' && !$('guide').open) {
+      $('sound').click()
+      $('sound').focus()
+      return
+    }
+    if (e.target.closest?.('#player, #sound') && e.key === ' ') return
     if ((e.key === '/' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) && !$('guide').open) {
       e.preventDefault()
       search.open()
@@ -589,48 +789,41 @@ function start(data) {
     if ($(id).textContent !== text) $(id).textContent = text
   }
   function labelTarget(star) {
-    const hint =
-      star === nucleus
-        ? 'Supermassive black hole'
-        : star.mode !== 'star'
-          ? ''
-          : star.planets?.length
-            ? star.planets.length + ' planets'
-            : star.outcome
-              ? star.kind + ' · ' + (star.outcome === 'nova' ? 'Supernova' : 'Black hole')
-              : star.kind
+    const hint = focused ? (star.simulated ? 'Simulated planet' : 'Planet') : starLabel(star)
     $('target').classList.toggle('locked', pinned)
     $('target').querySelector('span').textContent =
-      star.name + (pinned ? ' · Pinch to focus' : hint ? ' · ' + hint : '')
+      star.name + (pinned ? (star.simulated ? ' · Simulated' : '') + ' · Pinch to focus' : ' · ' + hint)
+  }
+  function worldLabel(world) {
+    return world.simulated ? 'SIMULATED PLANET' : world.map ? 'SOLAR SYSTEM · PLANET' : 'EXOPLANET'
   }
   function stage() {
     if (!focused && scale >= 4) return 'STAR FIELD'
     if (!focused) return galaxy === milkyWay ? 'BARRED SPIRAL GALAXY' : 'SPIRAL GALAXY'
-    if (destination) return destination.map ? 'SOLAR SYSTEM · PLANET' : 'EXOPLANET'
-    if (focused === milkyWay.stars[0]) return 'SOLAR SYSTEM · G2 V'
+    if (destination) return worldLabel(destination)
     const age = time - focused.start
-    if (pending) return pending.mode === 'nova' ? 'SUPERNOVA QUEUED' : 'BLACK HOLE QUEUED'
+    if (session.pending) return session.pending.mode === 'nova' ? 'SUPERNOVA QUEUED' : 'BLACK HOLE QUEUED'
     if (focused === nucleus) return 'SUPERMASSIVE BLACK HOLE'
     if (focused.mode === 'collapse') {
       if (age < 1.9) return 'UNSTABLE CORE'
       if (age < 3.9) return 'GRAVITATIONAL COLLAPSE'
-      if (age < 6.8) return 'ACCRETION DISK FORMING'
+      if (age < diskReady) return 'ACCRETION DISK FORMING'
       return 'BLACK HOLE'
     }
     if (focused.mode === 'nova') {
-      if (age < 0.9) return 'CORE COLLAPSE'
-      if (age < 4.5) return 'SUPERNOVA'
-      return 'PULSAR WIND NEBULA'
+      if (age < flashDelay) return 'CORE COLLAPSE'
+      if (age < 4.5 || focused.event.worlds.some(record => time < record.hit)) return 'SUPERNOVA'
+      return 'SUPERNOVA REMNANT'
     }
-    if (focused.mode === 'birth') return age < 3.3 ? 'STAR FORMATION' : 'IGNITION'
-    return focused.kind.toUpperCase()
+    if (focused.mode === 'birth') return formationAt(age).label.toUpperCase() + ' · TIME-LAPSE'
+    return starLabel(focused).toUpperCase() + (system.simulated ? ' · SIMULATED SYSTEM' : '')
   }
   const aim = new T.Vector3()
   const location = new T.Vector3()
   function trackTarget() {
     if (!focused) return aim.copy(root.position)
     focused.fx.object.position.copy(focused.point).applyQuaternion(root.quaternion).add(root.position)
-    planets.update(focused, time, view, galaxy.unit, destination)
+    planets.update(focused, system.worlds, time, view, galaxy.unit, distance < levels().planetExit * 0.55 ? destination : null)
     if (destination) {
       const { planetExit } = levels()
       const blend = T.MathUtils.smoothstep(distance / planetExit, 0.42, 1)
@@ -639,11 +832,17 @@ function start(data) {
     return aim.copy(focused.fx.object.position)
   }
   function travel({ galaxy: to, star, planet }) {
+    const resolved = planet?.simulated ? resolveSystem(star, generated) : null
+    if (resolved) planet = resolved.worlds.find(world => world.id === planet.id)
+    if (planet && !available(star, planet, time)) planet = null
+    $('notice').style.opacity = 0
     const priorField = !flight && !focused && to === galaxy && scale >= 4 && star
       ? { pan: pan.clone(), scale, depthOffset, neighbourhood }
       : null
     momentum.set(0, 0)
-    neighbourhood = wheelPivot = hover = drag = pending = null
+    clearTarget()
+    cancelEvent()
+    neighbourhood = drag = null
     depthOffset = 0
     returnProgress = 1
     const crossing = to !== galaxy
@@ -662,6 +861,7 @@ function start(data) {
             star === focused ? galaxy.unit * 6 : galaxy.unit * 14,
           )
     flight = {
+      resolved,
       priorField,
       to,
       star,
@@ -672,10 +872,11 @@ function start(data) {
       distance,
       cruise,
       crossing,
-      duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.18 : crossing ? 4.8 : 3.8,
+      duration: reduced ? 0.18 : crossing ? 4.8 : 3.8,
     }
     $('flight').hidden = false
-    $('flight').querySelector('span').textContent = 'Flying to ' + (planet?.name ?? star?.name ?? to.name)
+    $('flight').querySelector('span').textContent = 'Flying to ' + (planet?.name ?? star?.name ?? to.name) +
+      (planet?.simulated ? ' · Simulated' : '')
     $('flight').querySelector('progress').value = 0
     to.root.visible = true
     rotation.copy(root.quaternion)
@@ -702,7 +903,7 @@ function start(data) {
         depthOffset = f.priorField.depthOffset
         neighbourhood = f.priorField.neighbourhood
       }
-      focus(f.star)
+      focus(f.star, false, f.resolved)
       destination = f.planet
       flight = f
     }
@@ -729,13 +930,16 @@ function start(data) {
       hold = time + 1.5
     }
   }
+  let shownCount
   function systemNav() {
     const nav = $('worlds')
     const local = !focused && neighbourhood && scale >= 4
-    nav.hidden = !!flight || (!local && !focused?.planets?.length)
+    const count = system?.worlds.reduce((n,world) => n + Number(selectable(world)),0) ?? 0
+    nav.hidden = !!flight || (!local && !count)
     const activeSystem = focused || neighbourhood
     const currentWorld = local ? 'nearby' : destination
-    if (nav.hidden || (systemShown === activeSystem && worldShown === currentWorld)) return
+    if (nav.hidden || (systemShown === activeSystem && worldShown === currentWorld && shownCount === count)) return
+    shownCount = count
     systemShown = activeSystem
     worldShown = currentWorld
     nav.replaceChildren()
@@ -755,29 +959,139 @@ function start(data) {
       nav.scrollLeft = 0
       return
     }
-    for (const world of [null, ...focused.planets]) {
+    for (const world of [null, ...system.worlds]) {
+      if (world && !selectable(world)) continue
       const button = document.createElement('button')
-      button.textContent = world?.name ?? focused.name
+      button.textContent = world?.name ?? focused.name + (focused.event ? ' · ' + starType(focused) : '')
+      if (world?.simulated) {
+        button.textContent = 'Simulated · ' + world.name.slice(-1)
+        button.title = 'Simulated planet ' + world.name
+        button.setAttribute('aria-label', button.title)
+      }
       button.setAttribute('aria-current', String(world === destination || (!world && !destination)))
-      button.onclick = () => travel({ galaxy, star: focused, planet: world })
+      button.onclick = () => {
+        cancelEvent()
+        if (!world) {
+          if (destination) return reset(true)
+          clearTarget()
+          pan.set(0, 0, 0)
+          scale = 1
+          return
+        }
+        if (destination && destination !== world) return travel({ galaxy, star: focused, planet: world })
+        destination = null
+        select(world)
+      }
       nav.append(button)
     }
     const current = nav.querySelector('[aria-current=true]')
     nav.scrollLeft = current.offsetLeft - nav.clientWidth / 2 + current.clientWidth / 2
   }
+  let factHost, factWorld, factMode, factText, factCount
+  function currentFact(host, world) {
+    if (host.mode === 'birth' && !world) {
+      const age = Math.max(0, time - host.start)
+      const hint = generated ? formationAt(age).hint : 'Simulated planets are turned off.'
+      return hint + '  ' + host.mass + ' M☉ · ' + Math.floor(age) + ' / ' + maturity + ' s · Simulation'
+    }
+    if (host.event) {
+      const event = host.event
+      if (world) {
+        const record = event.worlds[world.index]
+        const limited =
+          event.mode === 'collapse' &&
+          !record.path &&
+          time >= event.epoch + diskReady &&
+          !canPass(event, world, time)
+        return (
+          outcome(record, time) +
+          ' · ' +
+          host.name +
+          ' · Accelerated simulation' +
+          (limited ? ' · Insufficient data for a close pass' : '')
+        )
+      }
+      const pass = event.worlds.find((r) => time >= r.pass && time < r.hit + 4)
+      if (pass) return pass.name + ' · ' + outcome(pass, time) + ' · Simulation'
+      const lost = event.worlds.filter((r) => time >= r.retire).length
+      const summary =
+        event.mode === 'nova'
+          ? (event.massive ? 'Illustrative pulsar' : 'Hypothetical remnant') +
+            (event.worlds.length
+              ? ' · ' + (event.worlds.length - lost) + ' of ' + event.worlds.length + ' remaining'
+              : '')
+          : 'Illustrative disk' +
+            (lost
+              ? ' · ' + lost + ' disrupted'
+              : event.worlds.length
+                ? ' · Select a planet for a close pass'
+                : '')
+      return 'What if?  ' + massLabel(event) + ' · ' + summary + ' · Accelerated'
+    }
+    const count = host === focused && system?.simulated ? system.worlds.length : 0
+    if (host !== factHost || world !== factWorld || host.mode !== factMode || count !== factCount) {
+      factCount = count
+      factHost = host
+      factWorld = world
+      factMode = host.mode
+      factText = objectFact(host, world, count)
+    }
+    return factText
+  }
+  function updateTargets() {
+    if (flight?.planet && !available(flight.star, flight.planet, time)) {
+      const lost = flight.planet
+      flight.planet = null
+      $('flight').querySelector('span').textContent =
+        lost.name +
+        ' · ' +
+        outcome(flight.star.event.worlds[lost.index], time) +
+        ' · Returning to ' +
+        flight.star.name
+    }
+    if (!focused?.event) return
+    if ((hover && !selectable(hover)) || (pivot && !selectable(pivot))) clearTarget()
+    if (destination && !selectable(destination)) {
+      const lost = destination
+      destination = null
+      clearTarget()
+      scale = 1
+      pan.set(0, 0, 0)
+      message(
+        lost.name +
+          ' · ' +
+          outcome(focused.event.worlds[lost.index], time) +
+          ' · Returning to ' +
+          focused.name,
+      )
+    }
+  }
   const turn = new T.Quaternion()
   function frame(ms) {
+    recordVisit()
     const dt = Math.min(0.1, (ms - last) / 1000)
     time += dt
     last = ms
-    if (pending && time >= pending.at) {
-      focused.mode = pending.mode
-      focused.start = time
-      audio.play(pending.mode)
-      if (focused.index !== undefined) galaxy.extinguish(focused.index)
-      markStar(focused)
-      pending = null
+    session.advanceBirths(time, star => {
+      if (star === focused) systemShown = null
+      markStar(star)
+      search.refresh()
+    }, (star,cue) => {
+      if (star === focused && !flight) audio.play(cue)
+    })
+    if (session.pending) {
+      const framed = focused && !destination && Math.abs(distance / focusDistance() - 1) < 0.05
+      const event = session.commit(focused, time, framed, system)
+      if (event) {
+        audio.play(event.mode)
+        galaxy.extinguish(focused)
+        markStar(focused)
+        systemShown = null
+        search.changed(event)
+      }
     }
+    search.update(time)
+    updateTargets()
     if (flight) fly()
     else {
       const steering = time < handActiveUntil || drag || $('atlas').open
@@ -810,7 +1124,9 @@ function start(data) {
         distance = T.MathUtils.lerp(distance, goal, ratio * dt * 8)
       } else {
         distance = T.MathUtils.lerp(distance, goal, ease)
-        center.lerp(location, ease)
+        // Avoid trailing a fast planet by several radii during inspection.
+        const follow = destination ? 1 - T.MathUtils.smoothstep(distance / levels().planetExit, 0.38, 0.8) : 0
+        center.lerp(location, ease + (1 - ease) * follow)
       }
     }
     camera.zoom = lens(distance, base)
@@ -826,46 +1142,44 @@ function start(data) {
     const close = focused && localDistance < 10
     for (const g of galaxies) if (g.root.visible) g.setDetail(base / distance)
     uniforms.fade.value = focused ? T.MathUtils.lerp(0.09, 1, T.MathUtils.smoothstep(localDistance, 2, 10)) : 1
-    planets.object.visible = !!focused?.planets?.length && close
+    planets.object.visible = !!close && (focused.mode === 'birth' || !!system?.worlds.length)
     uniforms.time.value = time
     for (const s of active) {
       const { object, update } = s.fx
-      if (s.mode === 'birth') {
-        if (time >= s.start && !s.played) {
-          if (s === focused) audio.play('birth')
-          s.played = true
-        }
-        if (time - s.start > 4.8) s.mode = 'star'
-      }
       const owner = s.galaxy === MW ? milkyWay : andromeda
       object.position.copy(s.point).applyQuaternion(owner.root.quaternion).add(owner.root.position)
-      const system = s.planets?.length && s.mode === 'star'
-      const pulsation =
-        s.period && s.mode === 'star' ? 1 + 0.052 * Math.sin((time * 2 * Math.PI * 4) / s.period) : 1
-      const radius = (system ? (s === milkyWay.stars[0] ? 0.038 : 0.05) : 0.14) * owner.unit * pulsation
+      const size = s === focused && (system.worlds.length || s.seed) ? (s === milkyWay.stars[0] ? 0.038 : 0.05) : 0.14
+      const look = s.appearance
+      const pulse = s.mode === 'star' && look?.pulse
+        ? look.pulse * Math.sin((time * Math.PI * 2) / (s.period ? s.period / 4 : 2.5)) : 0
+      const radius = size * owner.unit * (look?.size ?? 1) * (1 + pulse)
       const reveal = closeUpScale(s === focused, distance, camera.aspect, owner.unit)
-      object.visible = reveal > 0
+      object.visible = reveal > 0 && !(s === focused && destination && distance < levels().planetExit * 0.55)
       if (object.visible) {
         object.scale.setScalar(radius * reveal)
-        update({ time, age: time - s.start, mode: s.mode, color: s.color, view })
+        const front = s.mode === 'nova' ? shellRadius(s.event,time) * .14 * owner.unit / radius : 0
+        update({ time, age: time - s.start, mode: s.mode, color: s.color, view, grain: look?.grain,
+          front, showPulsar: s.event?.massive })
       }
-      if (s.marker) {
-        const p = position.copy(object.position).project(camera)
-        s.marker.hidden =
-          owner !== galaxy ||
-          !!flight ||
-          !!focused ||
-          returnProgress < 0.86 ||
-          p.z < 0 ||
-          p.z >= 1 ||
-          Math.abs(p.x) > 0.97 ||
-          Math.abs(p.y) > 0.95
+    }
+    if (!focused && !flight) {
+      for (const s of markers) {
+        const p = projected(s)
+        s.marker.hidden = s.galaxy !== galaxy.name || returnProgress < 0.86 ||
+          p.z < 0 || p.z >= 1 || Math.abs(p.x) > 0.97 || Math.abs(p.y) > 0.95
         if (!s.marker.hidden) place(s.marker, p)
       }
     }
     systemNav()
+    const forming = focused?.mode === 'birth'
+    $('skip').hidden = !!flight || !forming
+    $('results-button').hidden = !!flight || !focused?.event
+    $('pass').hidden = !!flight || !canPass(focused?.event,destination,time)
+    $('nova').hidden = $('collapse').hidden = !!(forming || focused?.event)
+    $('birth').disabled = !!forming
+    if (experiment.open) updateOutcomes()
     const pin = $('sun-pin')
-    pin.hidden = galaxy !== milkyWay || !!focused || !!flight || returnProgress < 1
+    pin.hidden = galaxy !== milkyWay || !!stars[0].event || !!focused || !!flight || returnProgress < 1
     if (!pin.hidden) {
       const sun = projected(stars[0])
       pin.hidden = Math.abs(sun.x) > 0.88 || Math.abs(sun.y) > 0.76 || sun.z > 1 || sun.z < 0
@@ -874,34 +1188,23 @@ function start(data) {
     $('remnants').hidden = !!focused || !!flight
     $('target').hidden = !hover || time > hold
     if (!$('target').hidden) {
-      const p = projected(hover)
+      const p = focused ? planets.position(hover.index, position).project(camera) : projected(hover)
       place($('target'), p)
       $('target').classList.toggle('left', p.x > 0.35)
       labelTarget(hover)
     }
-    label('kind', stage())
-    const name = destination?.name ?? focused?.name ?? (scale >= 4 && neighbourhood ? neighbourhood.name : galaxy.name)
+
+    const incoming = flight ? flight.planet || flight.star : time < hold ? pivot : null
+    const world = flight ? flight.planet : destination ?? (focused && incoming)
+    const host = flight ? flight.star : focused ?? incoming
+    const name = world?.name ?? host?.name ?? flight?.to.name ?? (scale >= 4 && neighbourhood ? neighbourhood.name : galaxy.name)
+    label('kind', world ? worldLabel(world)
+      : incoming ? starLabel(incoming).toUpperCase() : flight ? 'GALAXY' : stage())
     label('name', name)
     $('name').classList.toggle('designation', name.length > 14)
     let details = ''
-    if (focused === nucleus) details = (galaxy === milkyWay ? '≈ 4 million M☉' : '≈ 140 million M☉') + '  ·  Illustration'
-    else if (destination) {
-      details = [
-        focused.name,
-        destination.au ? +destination.au.toPrecision(4) + ' AU' : '',
-        destination.days ? +destination.days.toPrecision(5) + ' days' : '',
-      ]
-        .filter(Boolean)
-        .join('  ·  ')
-    } else if (focused?.mode === 'star') {
-      const info = [focused.source]
-      if (focused.pc) info.push(+(focused.pc * 3.26156).toPrecision(4) + ' ly')
-      if (focused.period) info.push('Period ' + focused.period.toFixed(2) + ' days')
-      if (focused.temperature) info.push(Math.round(focused.temperature).toLocaleString('en') + ' K')
-      if (focused.planets?.length)
-        info.push(focused.planets.length + (focused.planets.length === 1 ? ' planet' : ' planets'))
-      details = info.join('  ·  ')
-    } else if (focused?.marker) details = 'Simulation'
+    if (host) details = currentFact(host, world)
+    else if (flight) details = ''
     else if (!focused && scale >= 4) {
       const width = distance * 2 * Math.tan(camera.fov * Math.PI / 360) * camera.aspect * galaxy.kpcPerUnit * 3261.56
       details = galaxy.name + '  ·  ≈ ' + Number(width.toPrecision(3)).toLocaleString('en') + ' ly across'
@@ -912,8 +1215,7 @@ function start(data) {
         (galaxy === milkyWay ? 'Reconstructed disk' : 'Estimated disk depth')
     $('details').hidden = !details
     label('details', details)
-    const magnification = scale >= 1000 ? (scale / 1000).toFixed(1) + 'k' : scale.toFixed(scale < 0.5 ? 2 : 1)
-    label('level', flight ? '···' : magnification + '×')
+    label('level', flight ? '···' : magnification(base, distance))
     const focusLabel = $('focus').querySelector('span')
     const title = destination
       ? 'Star view'
@@ -925,11 +1227,10 @@ function start(data) {
     if (focusLabel.textContent !== title) focusLabel.textContent = title
     const animating =
       !!flight ||
-      !!pending ||
-      focused?.mode === 'birth' ||
-      (focused?.mode === 'collapse' && time - focused.start < 6.9) ||
+      !!session.pending ||
+      (focused?.mode === 'collapse' && time - focused.start < diskReady) ||
       (focused?.mode === 'nova' && time - focused.start < 4.5)
-    tutorial.update(ms, focused?.mode ?? 'galaxy', animating, focused?.outcome)
+    tutorial.update(ms, focused?.mode ?? 'galaxy', animating, canTransform(focused) ? focused.outcome ?? 'collapse' : null)
     trails.render(time, animating || $('guide').open || document.body.classList.contains('clean'))
     renderer.render(scene, camera)
   }

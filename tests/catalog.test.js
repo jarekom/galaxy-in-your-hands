@@ -3,11 +3,43 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { buildCatalogue, galacticPoint, andromedaPoint, M31, MW } from '../catalog.js'
 import { destinations, findDestinations } from '../destinations.js'
+import { resolveSystem } from '../systems.js'
 
 const read = (name) => JSON.parse(readFileSync(new URL('../public/' + name + '.json', import.meta.url)))
 const galaxies = buildCatalogue(read('andromeda'), read('hyg'), read('hosts'), read('variables'))
 const entries = destinations(galaxies)
 const lookup = (q, scope) => findDestinations(entries, q, scope)[0]
+
+test('catalogue IDs are unique and independent of rendering order', () => {
+  const ids = entries.filter(e => e.star).map(e => (e.planet ?? e.star).id)
+  assert.ok(ids.every(Boolean))
+  assert.equal(new Set(ids).size, ids.length)
+  const rows = read('hyg').slice(0, 2)
+  const star = buildCatalogue([], rows, [])[1].stars[1]
+  const reordered = buildCatalogue([], rows.reverse(), [])[1].stars[2]
+  assert.equal(star.id, reordered.id)
+  assert.notEqual(star.index, reordered.index)
+  const host = lookup('Proxima Centauri').star
+  assert.equal(host.spectrum, 'M5Ve')
+  assert.equal(host.archiveSpectrum, 'M5.5 V')
+  assert.equal(lookup('HIP 70890 b').planet, lookup('Proxima b').planet)
+  assert.equal(lookup('Proxima b').planet.hostId, host.id)
+})
+
+test('type queries agree with the catalogue and galaxy filters', () => {
+  assert.equal(lookup('Aldebaran').star.classification.type, 'Red giant')
+  assert.equal(lookup('yellow stars').star, lookup('Sun').star)
+  assert.equal(lookup('white dwarf').star.classification.type, 'White dwarf')
+  assert.equal(lookup('red giants', M31), undefined)
+  assert.equal(lookup('supergiants', M31).star.classification.candidate, true)
+  assert.equal(lookup('red supergiant candidates').star.galaxy, M31)
+  assert.equal(lookup('Cepheids', MW).star.classification.variability, 'Cepheid')
+  assert.equal(lookup('RR Lyrae').star.classification.variability, 'RR Lyrae')
+  assert.equal(lookup('forming stars'), undefined)
+  assert.equal(lookup('supernova remnants'), undefined)
+  assert.deepEqual(findDestinations(entries, 'black holes').map(e => e.star), galaxies.map(g => g.core))
+  assert.equal(lookup('black hole', MW).star, galaxies[1].core)
+})
 
 test('the atlas contains survey positions and unique labels within each galaxy', () => {
   for (const { stars, core } of galaxies) {
@@ -62,6 +94,18 @@ test('the outer Milky Way has searchable survey stars in every quadrant', () => 
     const star = quadrant[0]
     assert.equal(lookup(star.aliases[0]).star, star)
   }
+})
+
+test('simulations preserve all archive systems, aliases and catalogue totals', () => {
+  assert.equal(lookup('TRAPPIST-1').star.planets.length, 7)
+  const known = galaxies[1].stars.filter(s => s.planets)
+  assert.equal(known.length, 4841)
+  for (const host of known) assert.equal(resolveSystem(host).worlds, host.planets)
+  for (const star of galaxies[0].stars) {
+    resolveSystem(star)
+    assert.equal(star.planets, undefined)
+  }
+  assert.equal(lookup('planets', M31), undefined)
 })
 
 test('every Solar System planet has its own destination, orbital data and local texture', () => {

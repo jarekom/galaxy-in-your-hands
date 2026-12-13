@@ -2,6 +2,8 @@
 
 Explore the Milky Way and Andromeda in an interactive 3D star atlas. Search real astronomical catalogues, fly to stars and planetary systems, and trigger simulated stellar events. Use a mouse and keyboard or turn on optional webcam hand tracking to navigate by gesture.
 
+[What’s new](CHANGELOG.md) is also available under **Controls** in the atlas.
+
 ## Run locally
 
 Use Node.js 22 or newer and a browser with WebGL 2. Chrome and Edge are recommended.
@@ -30,20 +32,22 @@ Connect the GitHub repository and select its default branch as the production br
 
 Press **/** or **Ctrl+K**, or click **Search**. Results span both galaxies. Narrow the results with the galaxy filters, then click a row or use the arrow keys and Enter. Try **M31-V1**, **PSO J010.3637+41.1696**, **Sirius**, **HIP 32349**, **Solar System**, **Saturn**, or **TRAPPIST-1 e**.
 
-Flights start at the current camera position. The camera pulls back, pans and descends onto the destination. Start another search to redirect a flight or press **Esc** to return to a galaxy overview. The button next to the logo switches galaxies. In a planetary system, select a planet by name. Space returns to the star, then to the previous map view. Press **G** to visit the Sun and cycle through planetary systems.
+Search by type with **red giants**, **white dwarfs**, **yellow stars**, **Cepheids** or **red supergiant candidates**. **Black holes** includes both galactic centres. **Forming stars** and **supernova remnants** reflect your current visit. The atlas shows up to 60 matches at a time.
+
+Flights start at the current camera position. The camera pulls back, pans and descends onto the destination. Start another search to redirect a flight or press **Esc** to return to a galaxy overview. The button next to the logo switches galaxies. In a planetary system, click a planet, point and pinch, or choose it by name. Space returns to the star, then to the previous map view. Press **G** to visit the Sun and cycle through planetary systems.
 
 ## Exploring the star field
 
 Zoom out with the wheel, minus button or two pinches. From a planet you pass through its system, then into the surrounding star field. Stop at any distance. Zoom back in before panning to revisit the star. Right-drag or use one pinched hand to move across the field. Select a star directly or choose one of the three **Nearby** destinations.
 
-The field width estimates the horizontal span at the camera's target depth. Nearby distances use catalogue positions in the model, including estimated depths in Andromeda. They are approximate and only cover the bundled sample. Each planet, star and galaxy view has its own zoom reference. Use **R** to go directly to the overview.
+The field width estimates the horizontal span at the camera's target depth. Nearby distances use catalogue positions in the model, including estimated depths in Andromeda. They are approximate and only cover the bundled sample. The zoom readout uses the galaxy overview as a common reference. Aim at a star or planet and keep zooming to follow it into close-up. Use **R** to go directly to the overview.
 
 ## Repeating a zoom
 
 Press **C** and allow camera access. Press **T** for the animated tutorial or **H** for all controls. Keep both hands well lit and inside the frame.
 
 1. Touch thumb to index finger on each hand. Gathering the other fingers into the pinch also works. Keep the fingertips above the palm. Wait for **Zoom ready**.
-2. Spread your hands to zoom in, or move them closer to zoom out. Zoom stays centred on the starting midpoint.
+2. Spread your hands to zoom in, or move them closer to zoom out. Zoom follows a locked target or the starting midpoint.
 3. Release either pinch to stop. Keep both hands open while returning to the starting position. Pinch again to repeat. Open hands can move quickly without triggering a supernova.
 
 After using two hands, show **one open palm** briefly before switching to a one-hand command. If the camera loses a hand, zoom stops and the next grip sets a fresh baseline.
@@ -60,27 +64,57 @@ After using two hands, show **one open palm** briefly before switching to a one-
 | Explore the surrounding stars | Bring both pinches closer and repeat | Scroll out or − |
 | Return to the prior view | | Space |
 | Create a star | Hold two V signs in galaxy view | N |
-| Supernova | Show an open palm, then hold one V sign for a second | S |
-| Black hole | Show an open palm, then hold a fist for a second | B |
+| Supernova | Choose Supernova, then hold one V sign for a second | S |
+| Black hole | Choose Black hole, then hold a fist for a second | B |
 | Visit the next planetary system | Point and pinch a star labelled with planets | G or the planet icon |
 | Reset view, controls, hide interface | | R, H, P |
 | Camera, sound, fullscreen | | C, M, F |
 
-Hold stellar poses steady for about one second. A V sign uses just the index and middle fingers. Open your hand to rearm. The camera and sound start off. MediaPipe runs locally and the app does not request a microphone.
+Open the speaker for the compact music player. Use the arrows to switch tracks, drag the volume slider or press M to play or mute. Close the player with the speaker button without interrupting playback. After activation, point and dwell to switch scores. The browser synthesises Orbit’s pulsing sequencer, Drift’s plucked harmonics and First Light’s swelling strings locally.
 
-Hover or point to see which stars can produce a supernova or a black hole. A green ring holds the chosen star through fingertip movement or a brief tracking gap. Pinch thumb to index for about 100 ms to confirm. Move your pointing hand to aim again. For either stellar event, start with one open palm and hold the event pose until the countdown completes. Gestures, buttons and keys use the focused star when eligible. Otherwise the simulation announces and opens an eligible star automatically. Opening the hand after confirmation does not cancel it. Select a marker to revisit a remnant. Zoom up to 7× to see the pulsar and its magnetic poles. Click the galaxy centre to visit M31* or Sagittarius A*.
+Choose the bookmark icon in the player for **Remember my place on this device**. Saving is off by default. Click, tap or use the keyboard to opt in. The browser stores a version, the preference and catalogue IDs in local storage. Choose Resume after reloading. Generated planets resume at their catalogue host. Created stars and changes disappear on reload. Forget removes the bookmark and stops saving.
+
+
+Hold stellar poses steady for about one second. A V sign uses just the index and middle fingers. Close your hand to stop steering. To press a button, point until the green ring fills. Move away to cancel. The camera and sound start off. MediaPipe runs locally and the app does not request a microphone.
+
+Point at a star or planet until the ring turns green. Pinch briefly to focus or use two pinches to zoom. Short tracking gaps and small movements preserve the target.
+
+## What if?
+
+Focus a star or one of its planets and choose **Supernova** or **Black hole**. Check the host name and confirm within five seconds. From a planet, the view pulls back to the system before the event starts. Press Escape or navigate away to cancel a queued event. Galaxy cores, forming stars and existing remnants cannot be changed.
+
+These are accelerated, fictional experiments, including for stars like the Sun. Open **Outcomes** to see the assumed masses, the model and each planet’s current state. Use a marker or search to revisit a system. The simulation continues while you explore elsewhere. Reload to restore the catalogue and remove created stars.
+
+- **Black hole** keeps the same mass. In the absence of a kick or drag, orbits continue unchanged. After the disk forms, select Earth and choose **Close pass**. The experiment changes just that planet’s velocity. A grazing encounter strips material and a deep encounter breaks the planet up outside the horizon. This control requires a modelled orbit and usable masses and radius.
+- **Supernova** sends light ahead of an expanding shell. At each planet, the shell’s arrival changes the central mass in a two-body orbit model. Orbital escape and physical damage are separate outcomes. For example, Earth can escape intact in the hypothetical solar explosion. If your planet breaks up or leaves the system, the camera returns to its host. Its outcome remains listed, and it leaves search and navigation.
+
+The model omits gravitational interactions between planets, remnant kicks and fluid dynamics. The accretion disk, inspection light, damage bands and debris are illustrations. [Modelling assumptions and references](public/sources.txt) describe the energy scales, mass loss and tidal approximation.
+
+## Creating stars
+
+Press **N** or hold two V signs in the galaxy view. Rotate the disk while the cloud collapses and the star brightens. Planets grow in gaps and become selectable one by one. The time-lapse lasts one minute of atlas time. **Skip time-lapse** reveals the same mature system immediately. Search for **forming stars** during growth or use the star’s name afterwards. The reduced motion setting pauses swirling gas and grains and suppresses the shell and fragment animations.
+
+## Exploring planets
+
+Press **G** to cycle through known systems. Search for **Canopus** in the Milky Way or **PSO J010.4821+41.8828** in Andromeda to discover a simulated system. Once you visit, search by planet name, for example **Canopus b**. Reloading clears discoveries. Visiting the same catalogue star reveals the same planets again.
+
+For variety, about half of catalogue stars without known systems get one to eight simulated planets. This is a design choice. Every planet shown in Andromeda is simulated. A created star starts with a seeded system. Known systems keep their catalogue membership.
+
+One second on the atlas clock normally advances planetary motion by 2.4 hours. Supernovae use a shared accelerating clock for light, ejecta and planetary paths. Close passes speed up the approach and slow down near the closest point. The clock slows during long frame gaps. Orbital spacing and sizes are compressed. The eight mapped planets use signed rotation periods. The other surfaces and spins are illustrations. The panel flags estimated values, projected separations and illustrative orbits. See the [data sources and modelling assumptions](public/sources.txt).
+
+Use `?systems=off` to explore only catalogue systems or `?effects=low` to reduce surface detail, dust and debris. The two settings work independently.
 
 ## Design and science notes
 
 - [Apple Vision Pro gestures](https://support.apple.com/en-my/guide/apple-vision-pro/tan1e2a29e00/27/visionos/27) use a held two-handed pinch for zoom. [Ultraleap’s pinch detector](https://docs.ultraleap.com/xr-and-tabletop/xr/unity/plugin/features/pinch-detector.html) uses separate engage and release thresholds. Genesis measures pinch separation relative to each palm. It uses a short hold, ignores tiny changes in span, and keeps zoom separate from pan and roll, following the single-operation options in [Microsoft’s manipulation handler](https://learn.microsoft.com/en-us/windows/mixed-reality/mrtk-unity/mrtk2/features/ux-building-blocks/manipulation-handler?view=mrtkunity-2022-05). The thresholds are app-specific starting values.
 - The [catalogue credits and methods](public/sources.txt) cover 2,686 Cepheids and 7,543 red supergiant candidates in Andromeda. Only the sky coordinates are observed. The disk model estimates depth. Proposed extragalactic planets such as the possible companion in [PA-99-N2](https://arxiv.org/abs/0906.1050) are excluded.
-- The Milky Way sample joins HYG v4.1 stars and NASA Exoplanet Archive hosts by catalogue identifiers. HYG selection includes proper names, magnitude 6.5 or brighter, neighbours within 25 parsecs and planet-host matches with usable distances. The local sample is concentrated near the Sun. A further 3,158 classical Cepheids and 14,654 RR Lyrae stars supply distant targets across the disk and inner halo. Search for **CG Cas**, **RR Lyrae** or a Gaia DR3 source ID. Hover near a Milky Way star and scroll in to follow its depth. The eight solar planets and 6,449 archive planets are searchable. Orbital spacing and sizes are compressed, and viewing a planet fixes its phase for inspection.
-- Selectable stars use catalogue records unless created during the session. Unresolved background points, dust, the spacing between galaxies and stellar close-ups are procedural. Supernova and black hole controls stage fictional events using spectral type or luminosity as a selection aid. The [Crab Nebula](https://science.nasa.gov/3d-resources/crab-nebula/) inspired the wind rings, filaments and axial jets.
+- The Milky Way sample joins HYG v4.1 stars and NASA Exoplanet Archive hosts by catalogue identifiers. HYG selection includes proper names, magnitude 6.5 or brighter, neighbours within 25 parsecs and planet-host matches with usable distances. The local sample is concentrated near the Sun. A further 3,158 classical Cepheids and 14,654 RR Lyrae stars supply distant targets across the disk and inner halo. Search for **CG Cas**, **RR Lyrae** or a Gaia DR3 source ID. Hover near a Milky Way star and scroll in to follow its depth. The eight solar planets and 6,449 archive planets are searchable. Orbital spacing and sizes are compressed. The camera follows a selected planet along its orbit.
+- Stellar labels combine the catalogue spectrum with a type when the classification is clear. Colours, surface textures, apparent sizes and accelerated pulsations are illustrative. The [Crab Nebula](https://science.nasa.gov/3d-resources/crab-nebula/) inspired the wind rings, filaments and axial jets.
 - Black holes remain unresolved at every map zoom. Click the centre or search for **M31*** or **Sagittarius A*** to open a magnified illustration. Its generic accretion disk uses a nonrotating black hole model inspired by [NASA’s disk visualization](https://science.nasa.gov/svs/black-hole-accretion-disk-visualization/). The brightness, disk orientation and colours are illustrative. Session changes last until reload.
 
 ## Galaxy shapes
 
-Press **R** to restore the default projection. Both maps keep their orientation until you rotate them. The zoom readout is relative to the current view. Close-ups use their own scale.
+Press **R** to restore the default projection. Both maps keep their orientation until you rotate them. Close-ups use illustrative sizes.
 
 - **Andromeda** opens north up, east left. The camera and star positions share a 780 kpc distance, 77° inclination and 38° position angle. The disk uses [Herschel measurements of the offset molecular cloud rings](https://arxiv.org/abs/1306.2913) and [a measured luminosity profile](https://arxiv.org/abs/1106.3564). The render simplifies the bulge to a sphere and the stellar disk to a single plane for catalogue positions.
 - **The Milky Way** opens face-on with the Sun below the centre. This viewpoint is a reconstruction from inside the Galaxy. Six arm segments use [maser parallax fits](https://arxiv.org/abs/1910.03357) and the bar follows [red clump star counts](https://arxiv.org/abs/1504.01401). Beyond the fitted intervals, the arms fade along extrapolated paths. The far side is particularly uncertain.
@@ -89,6 +123,8 @@ Press **R** to restore the default projection. Both maps keep their orientation 
 ## Refresh the bundled data
 
 The atlas loads bundled catalogue snapshots. Run `node scripts/catalogues.mjs` with Node 22+ and curl for the original catalogues and `node scripts/variables.mjs` for the distant Milky Way sample. Recheck counts, identifiers and source credits when changing snapshots.
+
+For an offline refresh, pass a directory to `node scripts/catalogues.mjs` containing the two VizieR tables (`cds3` and `cds4`), `hyg.csv` and the PSCompPars TAP JSON response (`exo.json`) for the columns in the script.
 
 ## Checks
 

@@ -1,0 +1,21 @@
+# Genesis Star Atlas
+
+## 1.1.0 — Gesture navigation, planetary systems and stellar experiments
+
+- Zoom from a galaxy into a star system, then on to a planet. Zoom back out along the same path and stop anywhere in between.
+- Point at a star or planet until the ring turns green, then pinch to focus. The target holds through small movements and brief tracking gaps. Close your hand to stop steering, or point at a button until the ring fills to activate it.
+- Discover simulated planetary systems in both galaxies. Once you visit a system, you can find its planets by name. Search by stellar type and read short facts about stars and planets.
+- Follow moving planets along accelerated elliptical orbits. The atlas labels estimated measurements and illustrative orbits. Exoplanets have varied illustrated surfaces, and the eight Solar System planets spin in their observed directions.
+- Try a black hole or supernova on an eligible star, including the Sun. The atlas asks you to confirm the star by name, even when you start from one of its planets.
+- Replace a star with a black hole of the same mass and watch its planets keep orbiting. Send an eligible planet on a grazing pass to strip material or a deep pass to break it apart.
+- Watch a supernova flash heat planets before the expanding shell reaches them. Open Outcomes to see which planets stay bound, escape or break up.
+- Create a star and watch planets grow in a rotating disk. Rotate the view, skip to the mature system or revisit it later. Use map markers or search to return to experiments, and reload to restore the original sky.
+- Use your device’s reduced-motion setting to quiet animated gas, grains, shells and debris.
+- Open the music player to choose from three original scores and adjust the volume. Press M to play or mute.
+- Turn on the optional bookmark to resume where you left off in the same browser. A simulated planet’s bookmark returns you to its catalogue star. Use Forget to clear the bookmark.
+- Open What’s new from Controls to read the release history in the atlas.
+
+## 1.0.0 — Initial release
+
+- Explore the Milky Way and Andromeda using a mouse, keyboard or optional hand tracking.
+- Search catalogues, visit planetary systems and simulate stellar events.

@@ -39,7 +39,7 @@
             <path d="M16 10l6-3.5v11L16 14" /></svg
           ><span>Enable camera</span>
         </button>
-        <button id="sound" aria-label="Sound" title="Sound (M)">
+        <button id="sound" aria-label="Music player" title="Music player (M to toggle audio)" aria-controls="player" aria-expanded="false">
           <svg viewBox="0 0 24 24">
             <path d="M3 9h4l5-4v14l-5-4H3z" />
             <path id="waves" d="M16 10l5 5m0-5-5 5" />
@@ -50,6 +50,22 @@
         </button>
       </div>
     </header>
+    <section id="player" aria-label="Music player" hidden>
+      <div aria-live="polite"><span id="playing"></span><strong id="track"></strong></div>
+      <button id="previous-track" aria-label="Previous track" title="Previous track">
+        <svg viewBox="0 0 24 24"><path d="M5 5v14M19 5 9 12l10 7Z"/></svg>
+      </button>
+      <button id="mute" title="Play (M)" aria-label="Play">
+        <svg viewBox="0 0 24 24"><path id="play-icon" d="M7 4v16l13-8Z"/></svg>
+      </button>
+      <button id="next-track" aria-label="Next track" title="Next track">
+        <svg viewBox="0 0 24 24"><path d="M19 5v14M5 5l10 7-10 7Z"/></svg>
+      </button>
+      <input id="volume" type="range" min="0" max="100" value="80" aria-label="Volume" title="Volume" />
+      <button id="bookmark" aria-label="Bookmark" title="Bookmark" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24"><path d="M6 4h12v17l-6-4-6 4Z"/></svg>
+      </button>
+    </section>
     <canvas id="trails" hidden></canvas>
     <aside id="tutorial" hidden aria-label="Gesture tutorial">
       <div class="tip-bar">
@@ -75,6 +91,29 @@
       <canvas width="352" height="220" id="skeleton" hidden></canvas>
       <div id="status"></div>
     </aside>
+    <div id="hand-cursor" hidden aria-hidden="true"></div>
+    <dialog id="confirm-event" aria-labelledby="event-title" aria-describedby="event-description event-instructions">
+      <small>WHAT IF? · SIMULATION</small>
+      <h2 id="event-title"></h2>
+      <p id="event-description"></p>
+      <p id="event-instructions"></p>
+      <div><button id="cancel-event" autofocus>Cancel</button><button id="run-event">Confirm</button></div>
+    </dialog>
+    <dialog id="experiment" aria-labelledby="experiment-title">
+      <button id="done" aria-label="Close experiment details" autofocus>×</button>
+      <small>WHAT IF? · ACCELERATED SIMULATION</small>
+      <h2 id="experiment-title"></h2>
+      <p id="model"></p>
+      <section id="encounter" hidden>
+        <h3 id="pass-title"></h3>
+        <p>Changing this planet’s velocity sends it inward. A grazing pass sheds material.
+          A deep pass tears the planet apart outside the horizon. Other orbits stay the same.</p>
+        <div><button id="graze">Grazing pass</button><button id="deep">Deep pass</button></div>
+      </section>
+      <div id="outcomes"></div>
+      <p id="pass-help"></p>
+      <p>Distances are compressed. Outcomes are illustrative. Reload to restore the original sky.</p>
+    </dialog>
     <div id="notice" role="status"></div>
     <div id="target" hidden><span></span></div>
     <div id="remnants"></div>
@@ -87,8 +126,8 @@
       <button id="minus" title="Zoom out" aria-label="Zoom out">−</button>
       <button
         id="system"
-        title="Explore next planetary system (G)"
-        aria-label="Explore next planetary system"
+        title="Explore next known planetary system (G)"
+        aria-label="Explore next known planetary system"
       >
         <svg viewBox="0 0 24 24">
           <circle cx="12" cy="12" r="6" />
@@ -134,6 +173,9 @@
             </g></svg
           >Black hole
         </button>
+        <button id="skip" hidden>Skip time-lapse</button>
+        <button id="results-button" hidden>Outcomes</button>
+        <button id="pass" hidden>Close pass</button>
       </div>
       <button id="help">
         <svg viewBox="0 0 24 24">
@@ -157,7 +199,7 @@
           aria-expanded="true"
           aria-controls="results"
           aria-label="Search for a star, planet or galaxy"
-          placeholder="Search stars, planets, galaxies…"
+          placeholder="Search by name or type…"
         />
         <button id="dismiss" aria-label="Close search">×</button>
       </div>
@@ -167,14 +209,29 @@
       </div>
       <div id="results" role="listbox" aria-label="Destinations"></div>
       <p id="empty" hidden>No matches in this catalogue. Try a shorter name or another galaxy.</p>
-      <div class="search-help">↑ ↓ &nbsp; Browse &emsp; Enter &nbsp; Fly there &emsp; Esc &nbsp; Close</div>
+      <div class="search-help">Try “red giants”, “white dwarfs” or “black holes”.<br />↑ ↓ &nbsp; Browse &emsp; Enter &nbsp; Fly there &emsp; Esc &nbsp; Close</div>
+    </dialog>
+    <dialog id="preferences" aria-labelledby="preferences-title">
+      <div class="tip-bar">
+        <h2 id="preferences-title">Bookmark</h2>
+        <button id="preferences-close" aria-label="Close bookmark" autofocus>×</button>
+      </div>
+      <label><input type="checkbox" id="remember" /> Remember my place on this device</label>
+      <p>Save the last catalogue object you visited in this browser. Created stars and changes disappear when you reload.</p>
+      <div class="tip-bar">
+        <button id="resume" hidden>Resume</button>
+        <button id="forget" hidden>Forget</button>
+      </div>
+      <p id="storage-error" role="status" hidden></p>
     </dialog>
     <dialog id="guide">
       <button id="close" aria-label="Close">×</button>
       <small>GENESIS</small>
       <h2>Controls</h2>
+      <button id="changes-toggle" aria-controls="changes" aria-expanded="false">What’s new</button>
+      <section id="changes" hidden aria-label="Release history"></section>
       <div class="row"><b>Action</b><b>Mouse & keys</b><b>Camera gestures</b></div>
-      <div class="row"><span>Rotate</span><span>Drag</span><span>Move one open palm</span></div>
+      <div class="row"><span>Rotate</span><span>Drag</span><span>Move one open palm · fist stops</span></div>
       <div class="row"><span>Swipe</span><span>Flick & release</span><span>Sweep one palm quickly</span></div>
       <div class="row">
         <span>Zoom</span><span>Scroll or + / −</span><span>Pinch both hands, spread or close</span>
@@ -188,8 +245,8 @@
         <span>Focus</span><span>Click or Space</span><span>Point, wait for green, pinch</span>
       </div>
       <div class="row"><span>Create star</span><span>N</span><span>Galaxy view · hold two V signs</span></div>
-      <div class="row"><span>Black hole</span><span>B</span><span>Open palm, then hold a fist</span></div>
-      <div class="row"><span>Supernova</span><span>S</span><span>Open palm, then hold a V sign</span></div>
+      <div class="row"><span>Black hole</span><span>B</span><span>Choose Black hole, then hold a fist</span></div>
+      <div class="row"><span>Supernova</span><span>S</span><span>Choose Supernova, then hold a V</span></div>
       <div class="row">
         <span>Star field</span><span>Scroll out or −</span><span>Bring both pinches closer</span>
       </div>
@@ -198,14 +255,38 @@
         &nbsp; H Help &nbsp; · &nbsp; T Gesture hints
       </p>
       <p>
+        Open the speaker to play, skip tracks or change volume. Press M to toggle sound.
+        Choose the bookmark icon in the player to save or resume a place.
+        Saving requires a click, tap or keyboard. Generated planets resume at their host.
+      </p>
+      <p>
         Zoom out from a star to explore its surroundings. Choose a nearby star to fly there.
-        Space returns to the previous view. R resets the galaxy. Press / to search, G for a planetary system or Esc to end a flight.
+        Space returns to the previous view. R resets the galaxy. Press / to search, G for a known system or Esc to end a flight.
         <a href="/sources.txt" target="_blank" rel="noopener">Data and image credits</a>
+      </p>
+      <p>
+        Visit Canopus to discover simulated planets. Search for them by name after visiting.
+        For exploration, about half the stars without a known system get simulated planets.
+        All Andromeda planets here are simulated. Exoplanet surfaces and spins are illustrations.
+        One atlas second advances orbits by 2.4 hours. Sizes and distances are compressed.
       </p>
       <button id="learn">Show animated gestures</button>
       <p>
         Pinch thumb to index. Release either pinch to stop zooming. To switch back to one hand, show one open
-        palm. Hold event poses for one second. If needed, the simulation moves to a suitable star. Camera processing stays on this device.
+        palm. Point at a button until the green ring fills. Move away to cancel. Point at a star or planet,
+        then pinch to focus or zoom with two hands. Camera processing stays on this device.
+      </p>
+      <p>
+        Choose Black hole or Supernova to try a “What if?” simulation. A planet targets its host star.
+        Check the name and confirm within five seconds by button or gesture. Hold the matching pose for one second.
+        A same-mass black hole leaves orbits intact. Select a planet and choose Close pass to change its velocity.
+        A supernova heats planets before the slower shell changes their paths. Open Outcomes for the model
+        and each planet’s fate. Reload to clear simulations and created stars.
+        Search for forming stars or supernova remnants to revisit them.
+      </p>
+      <p>
+        Create a star to watch gas settle into a disk. Rotate the view as planets grow over a minute.
+        Choose a planet when its name appears, or use Skip time-lapse to see the mature system.
       </p>
     </dialog>
     <script type="module" src="/main.js"></script>

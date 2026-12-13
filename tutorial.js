@@ -1,16 +1,16 @@
 import { drawGesture } from './gesture-art.js'
 
 const lessons = [
-  ['rotate', 'Turn the galaxy', 'Show one open palm. Move it slowly to steer the galaxy.'],
+  ['rotate', 'Turn the galaxy', 'Show one open palm. Move to steer. Close into a fist to stop.'],
   ['swipe', 'Swipe to spin', 'Sweep one open palm quickly, then lift it away.'],
   ['zoom', 'Pinch to zoom', 'Pinch thumb to index on both hands. Spread or bring them closer. Open to reposition, then repeat.'],
   ['grab', 'Pan the view', 'With one hand, pinch thumb to index and keep the other fingers up. Drag, then release.'],
   ['roll', 'Tilt the galaxy', 'Point both index fingers up. Tilt your hands like a steering wheel.'],
-  ['focus', 'Pick a star', 'Point until the ring turns green. Pinch thumb to index briefly to open the locked star.'],
-  ['collapse', 'Make a black hole', 'Show an open palm, then hold a fist for one second. The simulation finds a suitable star.'],
-  ['nova', 'Trigger a supernova', 'Show an open palm, then hold one V sign for a second. The simulation finds a suitable star.'],
+  ['focus', 'Pick a star or planet', 'Point until the ring turns green, then pinch. For a button, keep pointing until the ring fills.'],
+  ['collapse', 'Make a black hole', 'Choose Black hole. Check the star’s name, then hold a fist for one second. Reload to undo.'],
+  ['nova', 'Trigger a supernova', 'Choose Supernova. Check the star’s name, then hold one V sign for a second. Reload to undo.'],
   ['return', 'Explore nearby stars', 'Pinch with both hands and bring them closer. Release to stop at any distance. Repeat to see the galaxy.'],
-  ['birth', 'Create a star', 'In the galaxy view, hold a V sign with each hand for a second.'],
+  ['birth', 'Create a star', 'In galaxy view, hold two V signs for a second. Turn the disk or point at Skip time-lapse to see the planets.'],
 ]
 const $ = (id) => document.getElementById(id)
 const stepIndex = Object.fromEntries(lessons.map(([key], i) => [key, i]))
@@ -30,7 +30,7 @@ export function createTutorial() {
     card.dataset.action = action
     card.classList.remove('success')
     $('tip-stage').textContent = 'TRY THIS'
-    $('tip-title').textContent = title
+    $('tip-title').textContent = action === 'rotate' && scene === 'birth' ? 'Turn the disk' : title
     $('tip-text').textContent = description
     $('tip-number').textContent = String(index + 1).padStart(2, '0') + ' / ' + lessons.length
     began = performance.now()
@@ -44,7 +44,7 @@ export function createTutorial() {
     if (on) {
       document.body.classList.remove('clean')
       const galaxyIndex = [stepIndex.collapse, stepIndex.nova, stepIndex.return].includes(index) ? 0 : index
-      show(scene === 'galaxy' ? galaxyIndex : scene === 'star' ? starStep : stepIndex.return)
+      show(scene === 'galaxy' ? galaxyIndex : scene === 'birth' ? stepIndex.rotate : scene === 'star' ? starStep : stepIndex.return)
     }
   }
   $('tips').onclick = () => toggle(card.hidden)
@@ -81,6 +81,7 @@ export function createTutorial() {
     if (card.hidden) return
     if (changed) {
       if (mode === 'star') show(starStep)
+      if (mode === 'birth') show(stepIndex.rotate)
       if (mode === 'collapse' || mode === 'nova') show(stepIndex.return)
       if (mode === 'galaxy') show(previous === 'star' ? stepIndex.focus : stepIndex.birth)
     }
