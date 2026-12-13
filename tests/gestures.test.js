@@ -261,13 +261,58 @@ test('a long fist only stops, two closures within three seconds collapse the foc
   }
 })
 
+test('reopening owns the palm through drift and brief intermediate finger poses', () => {
+  for (const step of [33, 50, 100]) {
+    const { send, actions } = systemReplay(step)
+    send('fist', 300)
+    send('point', 80)
+    send('v', 80)
+    send('open', 350)
+    send('open', 450, .45)
+    send('open', 200, .43)
+    send('grab', 80)
+    send('fist', 300, .44)
+    assert.deepEqual(actions, ['collapse'])
+  }
+})
+
+test('a deliberate move resumes steering and the next fist only stops', () => {
+  const { send, actions } = systemReplay()
+  send('fist', 300)
+  send('open', 300)
+  send('open', 300, .56)
+  send('open', 200, .59)
+  send('fist', 300)
+  assert.deepEqual(actions, ['rotate'])
+})
+
+test('one curled finger on reopening is enough to distinguish a palm from a V', () => {
+  const { send, actions } = systemReplay()
+  const palm = hand(.4, 'open')
+  palm[20] = hand(.4, 'fist')[20]
+  send('fist', 300)
+  send([palm], 400)
+  send('fist', 300)
+  assert.deepEqual(actions, ['collapse'])
+})
+
+test('a stationary reopen expires and steering resumes without a jump', () => {
+  const { send, actions } = systemReplay()
+  send('fist', 300)
+  send('open', 300)
+  send('open', 3200, .45)
+  assert.deepEqual(actions, [])
+  send('open', 200, .48)
+  assert.deepEqual(actions, ['rotate'])
+})
+
 test('interruptions and steering discard a first fist', () => {
   for (const interrupt of ['timeout', 'move', 'loss', 'star', 'busy', 'flicker', 'pair', 'pan']) {
     const { send, actions, ui } = systemReplay()
     send('fist', 300)
     send('open', interrupt === 'flicker' ? 50 : 300)
     if (interrupt === 'timeout') send('open', 3100)
-    if (interrupt === 'move') send('open', 200, .45)
+    if (interrupt === 'move') send('open', 200, .56)
     if (interrupt === 'loss') send(null, 50)
     if (interrupt === 'star') ui.star = { name: 'Sirius' }
     if (interrupt === 'busy') { ui.busy = 'Travelling'; send('open', 50); ui.busy = '' }

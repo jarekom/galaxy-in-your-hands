@@ -67,7 +67,7 @@ After using two hands, show **one open palm** briefly before switching to a one-
 | Return to the prior view | | Space |
 | Create a star | Hold two V signs in galaxy view | N |
 | Supernova | Hold one V sign steady for a second | S |
-| Black hole | Make a fist, open your palm and close it again within 3 seconds | B |
+| Black hole | Make a fist, open your palm in place and close it again within 3 seconds. Move your palm away to resume steering. | B |
 | Visit the next planetary system | Point and pinch a star labelled with planets | G or the planet icon |
 | Reset view, controls, hide interface | | R, H, P |
 | Camera, sound, fullscreen | | C, M, F |

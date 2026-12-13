@@ -7,7 +7,7 @@ const lessons = [
   ['grab', 'Pan the view', 'With one hand, pinch thumb to index and keep the other fingers up. Drag, then release.'],
   ['roll', 'Tilt the galaxy', 'Point both index fingers up. Tilt your hands like a steering wheel.'],
   ['focus', 'Pick a star or planet', 'Point until the ring turns green, then pinch. For a button, keep pointing until the ring fills.'],
-  ['collapse', 'Make a black hole', 'Zoom in on a star. Make a fist, open your palm and close it again within 3 seconds. One fist just stops motion.'],
+  ['collapse', 'Make a black hole', 'Zoom in on a star. Make a fist, open your palm in place, then close it again within 3 seconds. Move away to steer.'],
   ['nova', 'Trigger a supernova', 'Zoom in on a star. Hold one V sign steady for a second. From a planet, this affects its host star. Reload to undo.'],
   ['return', 'Explore nearby stars', 'Pinch with both hands and bring them closer. Release to stop at any distance. Repeat to see the galaxy.'],
   ['birth', 'Create a star', 'In galaxy view, hold two V signs for a second. Turn the disk or point at Skip time-lapse to see the planets.'],
