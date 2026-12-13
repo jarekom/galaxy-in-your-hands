@@ -34,7 +34,7 @@ Connect the GitHub repository and select its default branch as the production br
 
 Press **/** or **Ctrl+K**, or click **Search**. Results span both galaxies. Narrow the results with the galaxy filters, then click a row or use the arrow keys and Enter. Try **M31-V1**, **PSO J010.3637+41.1696**, **Sirius**, **HIP 32349**, **Solar System**, **Saturn**, or **TRAPPIST-1 e**.
 
-Search by type with **red giants**, **white dwarfs**, **yellow stars**, **Cepheids** or **red supergiant candidates**. **Black holes** includes both galactic centres. **Forming stars** and **supernova remnants** reflect your current visit. The atlas shows up to 60 matches at a time.
+Search by type with **red giants**, **white dwarfs**, **yellow stars**, **Cepheids** or **red supergiant candidates**. **Pulsars** or **neutron stars** finds six Milky Way pulsars and one X-ray pulsar in Andromeda. **Black holes** includes both galactic centres. **Forming stars** and **supernova remnants** reflect your current visit. The atlas shows up to 60 matches at a time.
 
 Flights start at the current camera position. The camera pulls back, pans and descends onto the destination. Start another search to redirect a flight or press **Esc** to return to a galaxy overview. The button next to the logo switches galaxies. In a planetary system, click a planet, point and pinch, or choose it by name. Space returns to the star, then to the previous map view. Press **G** to visit the Sun and cycle through planetary systems.
 
@@ -66,8 +66,8 @@ After using two hands, show **one open palm** briefly before switching to a one-
 | Explore the surrounding stars | Bring both pinches closer and repeat | Scroll out or − |
 | Return to the prior view | | Space |
 | Create a star | Hold two V signs in galaxy view | N |
-| Supernova | Choose Supernova, then hold one V sign for a second | S |
-| Black hole | Choose Black hole, then hold a fist for a second | B |
+| Supernova | Hold one V sign steady for a second | S |
+| Black hole | Make a fist, open your palm and close it again within 3 seconds | B |
 | Visit the next planetary system | Point and pinch a star labelled with planets | G or the planet icon |
 | Reset view, controls, hide interface | | R, H, P |
 | Camera, sound, fullscreen | | C, M, F |
@@ -77,13 +77,13 @@ Open the speaker for the compact music player. Use the arrows to switch tracks, 
 Choose the bookmark icon in the player for **Remember my place on this device**. Saving is off by default. Click, tap or use the keyboard to opt in. The browser stores a version, the preference and catalogue IDs in local storage. Choose Resume after reloading. Generated planets resume at their catalogue host. Created stars and changes disappear on reload. Forget removes the bookmark and stops saving.
 
 
-Hold stellar poses steady for about one second. A V sign uses just the index and middle fingers. Close your hand to stop steering. To press a button, point until the green ring fills. Move away to cancel. The camera and sound start off. MediaPipe runs locally and the app does not request a microphone.
+A V sign uses just the index and middle fingers. One fist stops motion, even if you keep it closed. To press a button, point until the green ring fills. Move away to cancel. The camera and sound start off. MediaPipe runs locally and the app does not request a microphone.
 
 Point at a star or planet until the ring turns green. Pinch briefly to focus or use two pinches to zoom. Short tracking gaps and small movements preserve the target.
 
 ## What if?
 
-Focus a star or one of its planets and choose **Supernova** or **Black hole**. Check the host name and confirm within five seconds. From a planet, the view pulls back to the system before the event starts. Press Escape or navigate away to cancel a queued event. Galaxy cores, forming stars and existing remnants cannot be changed.
+Zoom into a system and use either gesture directly. After two-handed zoom, show one open palm to resume. Buttons and keyboard shortcuts ask you to confirm within five seconds. From a planet, the view pulls back to the host star before the event starts. Press Escape or navigate away to cancel a queued event. Galaxy cores, forming stars and existing remnants cannot be changed.
 
 These are accelerated, fictional experiments, including for stars like the Sun. Open **Outcomes** to see the assumed masses, the model and each planet’s current state. Use a marker or search to revisit a system. The simulation continues while you explore elsewhere. Reload to restore the catalogue and remove created stars.
 

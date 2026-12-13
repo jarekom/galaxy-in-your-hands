@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Zoom into a system and hold one V sign for a second to trigger a supernova. Make a fist, open your palm and close it again within three seconds to create a black hole. One fist alone stops motion.
+- Search for pulsars or neutron stars in both galaxies. Visit the Crab and Vela pulsars, four Milky Way pulsars with planets and an X-ray pulsar in Andromeda.
 - See wider gaps between neighbouring worlds, including room for the Moon and Saturn’s rings. Watch shadows move across planets, moons and rings.
 - Expand the card under a star or planet’s name for measurements and orbital controls.
 - Camera tracking runs in the background on supported browsers to keep planetary motion smooth.

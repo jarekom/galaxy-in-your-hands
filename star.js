@@ -262,7 +262,8 @@ void main() {
   float r=length(pos);
   if (r>4.8) discard;
   vec4 result;
-  if(event==0) result=sun(pos,0.);
+  if(event==0 && showPulsar) result=vec4(pulsar(pos,t),1.-smoothstep(.048,.052,r));
+  else if(event==0) result=sun(pos,0.);
   else if(event==3) result=ignition(pos);
   else if (event==1) {
     if(age<3.15) {
@@ -411,7 +412,7 @@ export function createStar() {
       uniforms.formation.value.set(feed,ignite)
     }
     uniforms.grain.value = grain
-    uniforms.t.value = time
+    uniforms.t.value = reduced && showPulsar && mode === 'star' ? 0 : time
     uniforms.age.value = age
     uniforms.event.value = mode === 'collapse' ? 1 : mode === 'nova' ? 2 : mode === 'birth' ? 3 : 0
     sparks.visible =
