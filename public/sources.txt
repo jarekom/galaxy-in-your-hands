@@ -62,6 +62,8 @@ Each system has a shared orbital clock. The catalogue speed starts near one inne
 
 With a usable stellar mass, a period can supply a missing semimajor axis or vice versa. If the reported axis differs by more than 2% from the period-based estimate, the model uses the estimate and displays both. Limits and projected separations are excluded from the calculation. Missing or limited eccentricities start at zero. Missing host masses and incomplete orbits give illustrative paths. Planets without usable mass act as test particles. Minimum and estimated masses are proxies. The display compresses spacing, sizes and large radial excursions.
 
+The overview leaves room for enlarged planets, rings and moons. In newly forming systems, neighbouring tracks can still cross during simulated encounters. Shadows use the displayed sizes and locations, so eclipse timing and duration are illustrative.
+
 Exoplanet terrain, bands, haze, ice and spin are illustrations. Size, density where supported, and estimated heating guide the artwork. They cannot establish composition, surface conditions or habitability.
 https://science.nasa.gov/exoplanets/planet-types/
 

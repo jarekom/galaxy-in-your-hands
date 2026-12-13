@@ -1,6 +1,49 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { gestures } from '../hands.js'
+import { createHands, gestures } from '../hands.js'
+
+test('tracking drops frames while busy and discards results after the camera stops', async (t) => {
+  const video = { readyState: 2, currentTime: 0, play: async () => {} }
+  let tick, task, stopped = false, closed = false
+  const sent = [], events = []
+  const capture = { active: true, getTracks: () => [{ stop: () => { stopped = true } }] }
+  class Detector {
+    constructor() { task = this }
+    postMessage(data) { sent.push(data) }
+    terminate() { this.terminated = true }
+  }
+  const globals = {
+    navigator: { mediaDevices: { getUserMedia: async () => capture } },
+    document: { createElement: () => video, hasFocus: () => true },
+    requestAnimationFrame: (fn) => { tick = fn },
+    cancelAnimationFrame: () => {},
+    Worker: Detector,
+    OffscreenCanvas: class {},
+    createImageBitmap: async () => ({ close: () => { closed = true } }),
+  }
+  for (const [name, value] of Object.entries(globals)) {
+    const old = Object.getOwnPropertyDescriptor(globalThis, name)
+    Object.defineProperty(globalThis, name, { configurable: true, value })
+    t.after(() => {
+      if (old) Object.defineProperty(globalThis, name, old)
+      else delete globalThis[name]
+    })
+  }
+  const camera = createHands((event) => events.push(event), () => false, {})
+  await camera.start()
+  task.onmessage({ data: { ready: true } })
+  await tick(100)
+  video.currentTime++
+  await tick(200)
+  assert.deepEqual(sent.filter((m) => m.image).map((m) => m.time), [100])
+  task.onmessage({ data: { time: 100, landmarks: [] } })
+  const pending = tick(300)
+  camera.stop()
+  await pending
+  task.onmessage({ data: { time: 300, landmarks: [] } })
+  assert.ok(closed && stopped && task.terminated)
+  assert.equal(events.filter((e) => e.type === 'landmarks').length, 1)
+})
 
 function hand(x, pose, y = 0.5, size = 0.13, gap = 0.1) {
   const p = (dx, dy) => ({ x: 1 - x + dx * size, y: y + dy * size, z: 0 })

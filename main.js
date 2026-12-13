@@ -119,10 +119,6 @@ function start(data) {
   }
   resize()
   window.addEventListener('resize', resize)
-  // Leave room for wrapped catalogue names and orbital qualifications on narrow screens.
-  new ResizeObserver(([entry]) => {
-    document.documentElement.style.setProperty('--fact-height', entry.contentRect.height + 'px')
-  }).observe(document.querySelector('.info'))
 
   const active = new Set()
   const markers = new Set()
@@ -1114,10 +1110,14 @@ function start(data) {
     }
   }
   const turn = new T.Quaternion()
+  document.addEventListener('visibilitychange', () => { last = performance.now() })
   function frame(ms) {
     recordVisit()
-    const dt = Math.min(0.1, (ms - last) / 1000)
-    time += dt
+    // Preserve elapsed orbital time on slow frames. Bound the physics work
+    // after a long stall and keep camera easing stable independently.
+    const elapsed = Math.max(0, (ms - last) / 1000)
+    const dt = Math.min(0.1, elapsed)
+    time += Math.min(0.5, elapsed)
     last = ms
     session.advanceBirths(time, star => {
       if (star === focused) systemShown = null
@@ -1225,7 +1225,6 @@ function start(data) {
       }
     }
     systemNav()
-    inspect(flight ? null : focused,system,destination,time)
     const forming = focused?.mode === 'birth'
     $('skip').hidden = !!flight || !forming
     $('results-button').hidden = !!flight || !focused?.event
@@ -1253,6 +1252,7 @@ function start(data) {
     const incoming = flight ? flight.planet || flight.star : time < hold ? pivot : null
     const world = flight ? flight.planet : destination ?? (focused && incoming)
     const host = flight ? flight.star : focused ?? incoming
+    inspect(flight ? null : focused, system, world, time)
     const name = world?.name ?? host?.name ?? flight?.to.name ?? (scale >= 4 && neighbourhood ? neighbourhood.name : galaxy.name)
     label('kind', world ? worldLabel(world)
       : incoming ? starLabel(incoming).toUpperCase() : flight ? 'GALAXY' : stage())

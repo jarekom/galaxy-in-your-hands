@@ -119,22 +119,6 @@
     <div id="remnants"></div>
     <button id="sun-pin" hidden>Solar System</button>
     <nav id="worlds" aria-label="System destinations" hidden></nav>
-    <aside id="inspector" aria-label="Object information" hidden>
-      <button id="inspect-toggle" aria-controls="inspect-body" aria-expanded="true">
-        <span id="inspect-label">Planet details</span>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>
-      </button>
-      <div id="inspect-body">
-        <h2 id="inspect-title"></h2>
-        <div id="inspect-note"></div>
-        <progress id="formation-progress" aria-label="Star formation" max="1" hidden></progress>
-        <dl id="measurements"></dl>
-        <div id="clock" role="group" aria-label="Orbital speed" hidden>
-          <button value="0.25">¼×</button><button value="1">1×</button>
-          <button value="4">4×</button><button value="12">12×</button>
-        </div>
-      </div>
-    </aside>
     <aside id="impact-view" aria-label="Close encounter" hidden><span></span></aside>
     <aside id="flight" hidden role="status"><span></span><progress max="1" value="0"></progress></aside>
     <div class="zoom">
@@ -160,6 +144,21 @@
         <small id="kind">SPIRAL GALAXY</small>
         <div id="name">Andromeda</div>
         <div id="details" hidden></div>
+        <aside id="inspector" aria-label="Object information" hidden>
+          <button id="inspect-toggle" aria-controls="inspect-body" aria-expanded="true">
+            <span id="inspect-label">Planet details</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>
+          </button>
+          <div id="inspect-body">
+            <div id="inspect-note"></div>
+            <progress id="formation-progress" aria-label="Star formation" max="1" hidden></progress>
+            <dl id="measurements"></dl>
+            <div id="clock" role="group" aria-label="Orbital speed" hidden>
+              <button value="0.25">¼×</button><button value="1">1×</button>
+              <button value="4">4×</button><button value="12">12×</button>
+            </div>
+          </div>
+        </aside>
       </div>
       <div class="actions">
         <button id="focus" title="Focus star (Space)">

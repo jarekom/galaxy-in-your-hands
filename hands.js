@@ -273,6 +273,7 @@ export function createHands(emit, blocked, ui) {
     video,
     stream,
     model,
+    worker,
     frame
   function stop() {
     session++
@@ -280,7 +281,8 @@ export function createHands(emit, blocked, ui) {
     stream?.getTracks().forEach((track) => track.stop())
     if (video) video.srcObject = null
     model?.close()
-    stream = video = model = null
+    worker?.terminate()
+    stream = video = model = worker = null
   }
   async function start() {
     stop()
@@ -306,46 +308,97 @@ export function createHands(emit, blocked, ui) {
       await video.play()
       if (session !== id) return
       status('Loading hand tracking')
-      const { FilesetResolver, HandLandmarker } = await import('@mediapipe/tasks-vision')
-      const files = await FilesetResolver.forVisionTasks('/hands')
-      if (session !== id) return
-      const detector = await HandLandmarker.createFromOptions(files, {
+      const options = {
         baseOptions: { modelAssetPath: '/hands/hand_landmarker.task' },
         runningMode: 'VIDEO',
         numHands: 2,
         minHandDetectionConfidence: 0.52,
         minHandPresenceConfidence: 0.48,
         minTrackingConfidence: 0.5,
-      })
-      if (session !== id) return detector.close()
-      model = detector
+      }
       const process = gestures(emit, blocked, ui)
       let previous = -1000,
-        lastFrame = -1
-      status('Show your hands')
-      function tick(now) {
+        lastFrame = -1,
+        busy = true
+      function receive(points, now) {
+        if (session !== id) return
+        busy = false
+        if (document.hidden || !document.hasFocus()) return process([], 1, now)
+        emit({ type: 'landmarks', points })
+        process(points, video.videoWidth / video.videoHeight, now)
+      }
+      async function fallback(error) {
+        if (session !== id) return
+        busy = true
+        if (error) console.warn('Hand tracking worker unavailable', error)
+        worker?.terminate()
+        worker = null
+        try {
+          const { FilesetResolver, HandLandmarker } = await import('@mediapipe/tasks-vision')
+          const files = await FilesetResolver.forVisionTasks('/hands')
+          if (session !== id) return
+          const detector = await HandLandmarker.createFromOptions(files, options)
+          if (session !== id) return detector.close()
+          model = detector
+          busy = false
+          status('Show your hands')
+        } catch (error) {
+          if (session === id) interrupted(error)
+        }
+      }
+      function interrupted(error) {
+        console.error(error)
+        stop()
+        emit({ type: 'error', text: 'Tracking interrupted' })
+      }
+      function startWorker() {
+        const task = new Worker(new URL('./hand-worker.js', import.meta.url), { type: 'module' })
+        worker = task
+        task.onmessage = ({ data }) => {
+          if (worker !== task) return
+          if (data.error) return fallback(data.error)
+          if (data.ready) {
+            busy = false
+            return status('Show your hands')
+          }
+          receive(data.landmarks, data.time)
+        }
+        task.onerror = (error) => {
+          if (worker === task) fallback(error.message)
+        }
+        task.postMessage({ options })
+      }
+      // One frame in flight, including the asynchronous bitmap conversion.
+      // Drop intervening frames so gesture latency cannot grow under load.
+      async function tick(now) {
         if (session !== id) return
         frame = requestAnimationFrame(tick)
         if (!capture.active) {
           stop()
           return emit({ type: 'error', text: 'Camera disconnected' })
         }
-        if (now - previous < 40 || video.readyState < 2 || video.currentTime === lastFrame) return
+        if (busy || document.hidden || now - previous < (worker ? 40 : 90)) return
+        if (video.readyState < 2 || video.currentTime === lastFrame) return
         previous = now
         lastFrame = video.currentTime
+        const task = worker
+        busy = true
         try {
-          const result = detector.detectForVideo(video, now)
-          if (document.hidden || !document.hasFocus()) {
-            process([], 1, now)
-            return
-          }
-          emit({ type: 'landmarks', points: result.landmarks })
-          process(result.landmarks, video.videoWidth / video.videoHeight, now)
+          if (!task) return receive(model.detectForVideo(video, now).landmarks, now)
+          const image = await createImageBitmap(video)
+          if (worker !== task) return image.close()
+          task.postMessage({ image, time: now }, [image])
         } catch (error) {
-          console.error(error)
-          stop()
-          emit({ type: 'error', text: 'Tracking interrupted' })
+          if (session !== id) return
+          if (task && task === worker) fallback(error)
+          else if (!task) interrupted(error)
         }
+      }
+      try {
+        if (globalThis.Worker && globalThis.OffscreenCanvas && globalThis.createImageBitmap) startWorker()
+        else fallback()
+      } catch (error) {
+        fallback(error)
       }
       frame = requestAnimationFrame(tick)
     } catch (error) {

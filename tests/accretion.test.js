@@ -121,9 +121,10 @@ test('moon lighting follows the planet and plume motion is confined to inspectio
     const draw = (selected) => scene.update(star, worlds, star.start + 90, { x: 0, y: 0 }, 1, selected)
     draw(host)
     const planet = scene.object.children.find((o) => o.isMesh && o.visible)
-    const moon = planet.children.find((o) => o.material.uniforms?.lightDir)
+    const moon = planet.children.find((o) => o.material.uniforms?.terrain)
     assert.ok(moon.visible)
-    assert.deepEqual(moon.material.uniforms.lightDir.value, planet.material.uniforms.lightDir.value)
+    const toStar = moon.getWorldPosition(new Vector3()).negate().normalize()
+    assert.ok(moon.material.uniforms.lightDir.value.distanceTo(toStar) < 1e-10)
     assert.equal(
       moon.children.some((o) => o.isPoints && o.visible),
       !reduced,

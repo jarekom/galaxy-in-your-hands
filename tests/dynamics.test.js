@@ -10,6 +10,37 @@ import { Vector3 } from 'three'
 import { planetRows } from '../inspector.js'
 import { prepareWorlds } from '../planet-data.js'
 
+test('a planet shades its rings and moon, and an intervening planet can eclipse a close-up', () => {
+  const star = { id: 'eclipse', mass: 1, fx: { object: { position: new Vector3() } } }
+  const worlds = prepareWorlds(star, [1, 2].map((au) => ({
+    name: String(au), au, earthRadii: 1, tilt: 0, node: 0, periAngle: 0, rings: true,
+  })))
+  const [inner, outer] = worlds
+  inner.phase = outer.phase = 0
+  outer.moon = { ...buildCatalogue([], [], [])[1].stars[0].planets[2].moon, axisAU: 1, position: [1, 0, 0] }
+  const scene = createPlanets(false)
+  const draw = () => scene.update(star, worlds, 0, { x: 1, y: -0.25 }, 1, outer)
+  draw()
+  const [, hidden, , planet] = scene.object.children
+  const [ring, moon] = planet.children
+  const uniforms = (mesh) => mesh.material.uniforms
+  assert.equal(hidden.visible, false)
+  assert.equal(uniforms(planet).blockerCount.value, 1)
+  assert.equal(uniforms(moon).blockerCount.value, 2)
+  assert.equal(uniforms(ring).blockerCount.value, 2)
+  assert.ok(uniforms(planet).ringCentre.value.w > 0)
+  assert.notEqual(uniforms(ring).blockers.value, uniforms(hidden.children[0]).blockers.value)
+  inner.phase = Math.PI / 2
+  outer.moon.position = [0, 1, 0]
+  outer.rings = false
+  draw()
+  for (const mesh of [planet, moon]) {
+    assert.equal(uniforms(mesh).blockerCount.value, 0)
+    assert.equal(uniforms(mesh).ringCentre.value.w, 0)
+  }
+  scene.release()
+})
+
 test('a nearby massive neighbour perturbs the inner orbit before contact', () => {
   function run(mass) {
     const star = { id: 'pair', mass: 1, solarRadii: 1 }
