@@ -55,6 +55,7 @@ header {
 }
 footer {
   bottom: 5.4vh;
+  align-items: flex-end;
 }
 button,
 .actions {
@@ -456,24 +457,42 @@ header {
   padding: 9px 0 20px;
   font-size: 12px;
 }
-#inspector {
-  position: fixed;
-  left: var(--edge);
-  top: calc(4.2vh + 68px);
-  width: clamp(238px, 19vw, 286px);
-  max-height: calc(90dvh - 108px - var(--fact-height, 122px));
-  overflow: auto;
-  scrollbar-width: thin;
-  border: 1px solid #b8d5ff38;
+.info:has(#inspector:not([hidden])) {
+  width: 286px;
+  max-height: calc(90dvh - 95px);
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
   border-radius: 18px;
-  background: linear-gradient(125deg, #101b30ee, #070c19cc);
+  border: 1px solid #b8d5ff38;
+  background: linear-gradient(125deg, #101b30ed, #070c19cf);
   backdrop-filter: blur(16px);
+  padding: 16px 16px 0;
+}
+.info:has(#inspector:not([hidden])) small {
+  font-size: 10px;
+  letter-spacing: .14em;
+}
+.info:has(#inspector:not([hidden])) small:before {
+  background: var(--tint);
+  box-shadow: 0 0 12px var(--tint);
+  flex-shrink: 0;
+}
+#inspector {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-top: var(--line);
+  margin-top: 12px;
   font-variant-numeric: tabular-nums;
 }
 #inspect-toggle {
+  flex: none;
+  height: 39px;
   border: 0;
   background: transparent;
-  padding: 0 16px;
+  backdrop-filter: none;
+  padding: 0;
   width: 100%;
   justify-content: space-between;
   color: var(--blue);
@@ -481,26 +500,14 @@ header {
   font-size: 10.5px;
   text-transform: uppercase;
 }
-#inspect-toggle:focus-visible { outline-offset: -3px }
+#inspect-toggle:focus-visible { outline-offset: 2px }
 #inspect-toggle svg { width: 16px }
 #inspect-toggle[aria-expanded=false] svg { transform: rotate(180deg) }
-#inspect-body { padding: 0 16px 15px }
-#inspect-title {
-  font-size: 17px;
-  font-weight: 500;
-  letter-spacing: -.02em;
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-#inspect-title:before {
-  content: '';
-  display: inline-block;
-  width: .78em;
-  height: .78em;
-  margin-right: .5em;
-  border-radius: 50%;
-  background: radial-gradient(circle at 32% 30%, white, var(--tint) 30%, #121525 92%);
-  box-shadow: 0 0 12px color-mix(in srgb, var(--tint) 40%, transparent);
+#inspect-body {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding-bottom: 15px;
 }
 #inspect-note { font-size: 12px; color: #b2c2da; margin-top: 5px; overflow-wrap: anywhere }
 #formation-progress { width: 100%; height: 5px; accent-color: var(--tint); margin-top: 12px }
@@ -518,10 +525,9 @@ header {
 #clock { display: flex; gap: 4px; margin-top: 14px }
 #clock button { flex: 1; min-width: 0; height: 30px; padding: 0; font-size: 12px }
 #clock [aria-pressed=true] { background: #21415f; border-color: #96d4ff82 }
-body.clean #inspector,
-body:has(#tutorial:not(.wait):not([hidden])) #inspector { visibility: hidden }
+body:has(#tutorial:not(.wait):not([hidden])) #inspector { display: none }
 @media (max-width: 1040px) {
-  #inspector { max-height: calc(90dvh - 260px - var(--fact-height, 90px)) }
+  .info:has(#inspector:not([hidden])) { width: 246px; max-height: calc(90dvh - 162px) }
 }
 @media (max-width: 590px) {
   #impact-view {
@@ -529,23 +535,22 @@ body:has(#tutorial:not(.wait):not([hidden])) #inspector { visibility: hidden }
     width: min(78vw, 30dvh);
     left: var(--edge);
   }
-  body:has(#impact-view:not([hidden])) :is(#inspector,#notice) { visibility: hidden }
-  body:has(#player:not([hidden])) :is(#inspector, #impact-view) { margin-top: 60px }
-  #inspector {
-    top: calc(4.2vh + 111px);
-    width: calc(100vw - 2 * var(--edge) - 52px);
-    max-height: min(26dvh, 222px);
+  body:has(#impact-view:not([hidden])) #notice { visibility: hidden }
+  body:has(#player:not([hidden])) #impact-view { margin-top: 60px }
+  .info:has(#inspector:not([hidden])) {
+    max-height: clamp(174px, calc(44dvh - 150px), 280px);
+    padding: 12px 12px 0;
     border-radius: 15px;
   }
   #inspect-toggle { height: 32px; font-size: 10px }
-  #inspect-body { padding-bottom: 12px }
-  #inspect-title { font-size: 15px }
-  #measurements { grid-template-columns: repeat(2, 1fr auto); font-size: 11px; gap: 5px 8px; margin-top: 8px; padding-top: 8px }
-  #measurements dd { max-width: 68px }
-  #clock { margin-top: 10px }
+  .info:has(#inspector:not([hidden]) [aria-expanded=true]) #details { display: none }
+  #inspect-body { padding-bottom: 10px }
+  #inspect-body:has(#clock:not([hidden])) { display: flex; flex-direction: column }
+  #clock { order: -1; margin: 0 0 6px }
+  #measurements { font-size: 11px; gap: 5px 8px; margin-top: 8px; padding-top: 8px }
 }
 @media (max-height: 545px) {
-  #inspector { max-height: 32dvh }
+  .info:has(#inspector:not([hidden])) { overflow: auto; max-height: max(120px, 90dvh - 160px); display: block }
 }
 #sun-pin {
   position: fixed;
@@ -607,15 +612,19 @@ body.clean :is(#worlds, #sun-pin, #flight) {
   .info {
     max-width: calc(100vw - 210px);
   }
-  #worlds {
-    bottom: calc(5.4vh + max(176px, 85px + var(--fact-height, 0px)));
-  }
   #search kbd,
   #search span {
     display: none;
   }
   #search {
     padding: 0;
+  }
+}
+@media (min-width: 591px) and (max-width: 1040px) {
+  #worlds {
+    left: calc(var(--edge) + 260px);
+    max-width: calc(100vw - 2 * var(--edge) - 392px);
+    transform: none;
   }
 }
 @media (max-width: 800px) {

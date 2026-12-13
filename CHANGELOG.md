@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- See wider gaps between neighbouring worlds, including room for the Moon and Saturn’s rings. Watch shadows move across planets, moons and rings.
+- Expand the card under a star or planet’s name for measurements and orbital controls.
+- Camera tracking runs in the background on supported browsers to keep planetary motion smooth.
 - Change orbital speed in Star details and watch stars, planets and moons move around their shared centre of mass.
 - Select a planet to see its size, spin, orbital measurements and any recent impact. New stars show their type and temperature from the start.
 - Watch planets grow in tilted orbits. A close-up shows impacts, debris and craters as worlds merge or separate on new paths.

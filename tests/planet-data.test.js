@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { archiveWorld, prepareWorlds } from '../planet-data.js'
+import { archiveWorld, prepareWorlds, solarWorlds } from '../planet-data.js'
 import { objectFact } from '../classification.js'
-import { stateAt } from '../orbits.js'
+import { displayEccentricity, displayScale, stateAt } from '../orbits.js'
 
 const snapshot = JSON.parse(readFileSync(new URL('../public/hosts.json', import.meta.url)))
 const worlds = snapshot.hosts.flatMap(([id, , , , , , , mass, temperature, rows, solarRadii]) =>
@@ -53,6 +53,24 @@ test('illustrations depend on the planet, independent of sort order and zoom', (
   assert.equal(ice.surface.style, 'ice')
   assert.equal(unknown.surface.style, 'haze')
   assert.notEqual(ice.surface.seed, giant.surface.seed)
+})
+
+test('compressed orbits leave room for the Moon, rings and neighbouring catalogue planets', () => {
+  const solar = prepareWorlds({ id: 'sun', mass: 1 }, solarWorlds)
+  let edge = 0
+  for (const w of [...solar, ...worlds]) {
+    if (!w.index) edge = 0
+    const e = displayEccentricity(w)
+    const extent = w.radius * (w.moon ? 2.65 : w.rings ? 2.26 : 1)
+    const clearance = w.orbit * (1 - e) - extent - edge
+    assert.ok(clearance > 0.025, w.name + ' clearance ' + clearance)
+    edge = w.orbit * (1 + e) + extent
+  }
+  const mars = solar[3]
+  assert.ok(displayEccentricity(mars) < mars.elements.e)
+  const { position } = stateAt({ ...mars, phase: 0 }, 0)
+  const periapsis = displayScale(mars, position) * Math.hypot(...position)
+  assert.ok(Math.abs(periapsis - mars.orbit * (1 - displayEccentricity(mars))) < 1e-9)
 })
 
 test('visitor facts identify uncertain orbits and retain reported separation', () => {

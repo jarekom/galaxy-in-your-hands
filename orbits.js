@@ -172,9 +172,14 @@ export function escapeDays({ fate, mean, rate, peri, e, a }, distance) {
   return (e * Math.sinh(H) - H - mean) / rate
 }
 
+export function displayEccentricity(world) {
+  if (world.densityPeak != null) return world.elements.e
+  return Math.min(world.elements.e, 0.28, (world.excursion ?? Infinity) / world.orbit)
+}
+
 // Display units per AU at a particular point on the original orbit.
 export function displayScale(world, position) {
   if (world.densityPeak != null) return world.orbit / world.elements.au
-  const e = Math.min(0.28, world.elements.e)
+  const e = displayEccentricity(world)
   return (world.orbit * (1 - e * e)) / (Math.hypot(...position) + e * dot(position, orbitalBasis(world).x))
 }

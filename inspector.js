@@ -48,14 +48,19 @@ export function createInspector() {
   const $ = (id) => document.getElementById(id)
   const panel = $('inspector'),
     toggle = $('inspect-toggle'),
+    body = $('inspect-body'),
     data = $('measurements')
   const clock = $('clock'),
     progress = $('formation-progress')
   let current, last, model, lastMode
+  function expand(expanded) {
+    toggle.setAttribute('aria-expanded', String(expanded))
+    body.hidden = !expanded
+    last = -Infinity
+  }
+  expand(!matchMedia('(max-width: 1040px), (max-height: 545px)').matches)
   toggle.onclick = () => {
-    const expanded = toggle.getAttribute('aria-expanded') === 'true'
-    toggle.setAttribute('aria-expanded', String(!expanded))
-    $('inspect-body').hidden = expanded
+    expand(body.hidden)
   }
   for (const button of clock.querySelectorAll('button'))
     button.onclick = () => {
@@ -74,7 +79,8 @@ export function createInspector() {
   }
   return function inspect(star, system, world, time) {
     const target = world || star
-    panel.hidden = !star || (!world && ((!star.seed && !system?.worlds.length) || !!star.event))
+    const hasDetails = star?.mass || star?.temperature || star?.solarRadii || star?.seed || system?.worlds.length
+    panel.hidden = !star || (!world && (!!star.event || !hasDetails))
     if (panel.hidden) {
       current = null
       return
@@ -84,27 +90,20 @@ export function createInspector() {
     lastMode = star.mode
     if (target !== current) {
       current = target
-      panel.scrollTop = 0
-      toggle.setAttribute('aria-expanded', 'true')
-      $('inspect-body').hidden = false
+      body.scrollTop = 0
     }
     const age = Math.max(0, time - star.start)
     const forming = !world && star.mode === 'birth'
-    model = system.dynamics
-    const n = system.nursery ?? model
-    const type = star.classification?.type || star.kind
+    model = system?.dynamics
+    const n = system?.nursery ?? model
     $('inspect-label').textContent = world ? 'Planet details' : forming ? 'Star formation' : 'Star details'
-    $('inspect-title').textContent = world
-      ? world.simulated
-        ? world.surface.type
-        : world.name
-      : type + (star.kind && star.kind !== type ? ' · ' + star.kind : '')
-    panel.style.setProperty(
+    panel.parentElement.style.setProperty(
       '--tint',
       world
         ? '#' + world.surface.color.toString(16).padStart(6, '0')
         : (star.appearance?.tint ?? star.tint ?? '#a8deff'),
     )
+    if (body.hidden) return
     progress.hidden = !forming
     if (forming) progress.value = age / maturity
     clock.hidden = !!world || !model
@@ -120,7 +119,7 @@ export function createInspector() {
           ? value(n.rate * (n.speed ?? 1), 'days/s') +
             ' · ' +
             (n.bodies.length > 1 ? 'Orbital clock' : 'Illustrative orbit')
-          : 'Simulation'
+          : source || 'Catalogue'
     if (world) return rows(planetRows(world, time, star.event))
     const items = [
       ['Mass', value(star.mass, 'M☉')],

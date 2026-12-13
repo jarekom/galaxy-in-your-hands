@@ -233,7 +233,33 @@ export function surface(world, host) {
   }
 }
 
-export const displayRadius = (radii) => 0.054 + 0.032 * Math.sqrt(Math.min(14, radii || 1))
+// Keep even small worlds selectable at system scale. Inspection uses this
+// same radius to frame the close-up, so small worlds still fill the view.
+export const displayRadius = (radii) => 0.028 + 0.016 * Math.sqrt(Math.min(14, radii || 1))
+
+function spaceOrbits(worlds) {
+  // Reserve an annulus for each visible globe, moon orbit or ring. Share
+  // the remaining field by log distance. Never feed these units into gravity.
+  const extent = worlds.map((w) => w.radius * (w.moon ? (w.rings ? 3.55 : 2.8) : w.rings ? 2.26 : 1))
+  const weights = worlds.slice(1).map((w, i) => {
+    const ratio = w.elements.au / worlds[i].elements.au
+    return 0.6 + Math.min(1.8, Math.log(ratio || 2))
+  })
+  const occupied = extent.reduce((sum, width) => sum + 2 * width, 0) - extent[0] - extent.at(-1)
+  const free = Math.max(0.1 * weights.length, 2.34 - occupied)
+  const total = weights.reduce((sum, weight) => sum + weight, 0)
+  const gaps = weights.map((weight) => (free * weight) / total)
+  let orbit = 0.74
+  for (const [i, w] of worlds.entries()) {
+    const before = gaps[i - 1] ?? Infinity
+    const after = gaps[i] ?? Infinity
+    if (i) orbit += extent[i - 1] + extent[i] + before
+    w.orbit = orbit
+    // Compress only the displayed radial excursion, leaving a gap even
+    // when neighbouring ellipses have opposing apsides.
+    w.excursion = 0.34 * Math.min(before, after)
+  }
+}
 
 export function prepareWorlds(host, records) {
   const worlds = records
@@ -266,19 +292,7 @@ export function prepareWorlds(host, records) {
         orbit: world.orbit ?? 1.66,
       }
     })
-  // Reserve room for the enlarged globes, then apportion the rest by log distance.
-  if (worlds.length > 1 && !records[0].orbit) {
-    let span = 0
-    const offsets = worlds.map(({ elements }, i) => {
-      if (i) {
-        const ratio = elements.au / worlds[i - 1].elements.au
-        span += 0.26 + Math.min(1.6, Math.log(ratio || 2)) * 0.28
-      }
-      return span
-    })
-    worlds.forEach((world, i) => {
-      world.orbit = 0.79 + (2.24 * offsets[i]) / span
-    })
-  }
+  // A forming disk already has a shared scale so genuine encounters can occur.
+  if (worlds.length > 1 && !records[0].orbit) spaceOrbits(worlds)
   return worlds
 }

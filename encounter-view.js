@@ -10,7 +10,6 @@ export function createEncounterView(renderer, panel) {
     up = new T.Vector3()
   const direction = new T.Vector3(),
     light = new T.Vector3()
-  const inverse = new T.Quaternion()
   const on = (mesh) => mesh.layers.enable(1)
   const off = (mesh) => mesh.layers.disable(1)
   return function render(group, pair) {
@@ -49,11 +48,9 @@ export function createEncounterView(renderer, panel) {
     camera.bottom = -half * 0.88
     camera.far = span * 10
     camera.updateProjectionMatrix()
-    inverse.copy(camera.quaternion).invert()
     for (const mesh of [a, b]) {
       on(mesh)
       const u = mesh.material.uniforms
-      u.lightDir.value.applyQuaternion(inverse)
       u.inspecting.value = true
     }
     debris?.traverse(on)
@@ -67,7 +64,6 @@ export function createEncounterView(renderer, panel) {
     for (const mesh of [a, b]) {
       off(mesh)
       const u = mesh.material.uniforms
-      u.lightDir.value.applyQuaternion(camera.quaternion)
       u.inspecting.value = false
     }
   }

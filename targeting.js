@@ -77,7 +77,7 @@ export function handControls(cursor) {
         control.click()
       }
     }
-    return !!(control || modal || hit?.closest('#worlds, #tutorial, #player, .actions'))
+    return !!(control || modal || hit?.closest('#worlds, #tutorial, #player, .actions, .info'))
   }
   return { point, clear, pause: dwell.pause }
 }
