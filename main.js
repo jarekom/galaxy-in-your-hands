@@ -6,7 +6,9 @@ import { createSearch } from './destinations.js'
 import { objectFact, starLabel, starType } from './classification.js'
 import { available, canTransform, createSession, experimentNote } from './session.js'
 import { formationAt, maturity } from './formation.js'
-import { canPass, diskReady, flashDelay, outcome, scenario, sendOnPass, shellRadius } from './stellar-events.js'
+import {
+  canGrow, canPass, diskReady, flashDelay, increaseMass, outcome, scenario, sendOnPass, shellRadius,
+} from './stellar-events.js'
 import { closeUpScale, homeOrientation, lens } from './morphology.js'
 import { magnification, neighbours, overviewWeight, zoomStep, zoomLevels } from './navigation.js'
 import { createGalaxy } from './galaxy.js'
@@ -152,7 +154,10 @@ function start(data) {
   const selectable = world => available(focused, world, time)
   function pick(x, y, slack) {
     if (destination || flight) return
-    if (focused) return planets.pick(focused, system.worlds, camera, x, y, slack)
+    if (focused) {
+      const hit = planets.pick(focused, system.worlds, camera, x, y, slack)
+      return hit && selectable(hit) ? hit : null
+    }
     return closest(x, y, undefined, time < hold ? hover : null, slack)
   }
   function point(x, y, hand, settled = false, locked) {
@@ -371,7 +376,9 @@ function start(data) {
         ' in ejecta at ≈ ' +
         Math.round(event.speed / 1000).toLocaleString('en') +
         ' km/s. We assume planets absorb 1–5% of the energy that strikes them. Missing data limit the estimate.'
-      : 'Mass stays constant. With no kick or drag, the planets keep their paths. The glowing disk and inspection light are illustrations.'
+      : 'The black hole starts at the star’s mass. Double mass adds gravity without a kick. ' +
+        'Planets with known orbits follow new paths. Close passes slow near the black hole. ' +
+        'The disk, tidal streams and core survival are illustrations.'
     label('model', massLabel(event) + '  ·  ' + description)
     $('encounter').hidden = !pass || !canPass(event, destination, time)
     if (!$('encounter').hidden) label('pass-title', 'Send ' + destination.name + ' on a close pass')
@@ -411,6 +418,12 @@ function start(data) {
   $('done').onclick = () => experiment.close()
   $('pass').onclick = () => openExperiment(true)
   $('results-button').onclick = () => openExperiment(false)
+  $('grow').onclick = () => {
+    if (flight || !focused?.event || !increaseMass(focused.event, system.worlds, time)) return
+    clearTarget()
+    search.changed(focused.event)
+    message('Black hole · ' + Number(focused.event.remnant.toPrecision(3)) + ' M☉')
+  }
   $('graze').onclick = () => launchPass(0.92)
   $('deep').onclick = () => launchPass(0.45)
   $('skip').onclick = () => {
@@ -816,6 +829,7 @@ function start(data) {
       return 'SUPERNOVA REMNANT'
     }
     if (focused.mode === 'birth') return formationAt(age).label.toUpperCase() + ' · TIME-LAPSE'
+    if (system.nursery) return (system.nursery.settled ? 'SETTLED ORBITS' : 'EVOLVING ORBITS') + ' · TIME-LAPSE'
     return starLabel(focused).toUpperCase() + (system.simulated ? ' · SIMULATED SYSTEM' : '')
   }
   const aim = new T.Vector3()
@@ -965,7 +979,7 @@ function start(data) {
       button.textContent = world?.name ?? focused.name + (focused.event ? ' · ' + starType(focused) : '')
       if (world?.simulated) {
         button.textContent = 'Simulated · ' + world.name.slice(-1)
-        button.title = 'Simulated planet ' + world.name
+        button.title = 'Simulated planet ' + world.name + ' · ' + world.surface.type
         button.setAttribute('aria-label', button.title)
       }
       button.setAttribute('aria-current', String(world === destination || (!world && !destination)))
@@ -1004,29 +1018,38 @@ function start(data) {
           time >= event.epoch + diskReady &&
           !canPass(event, world, time)
         return (
-          outcome(record, time) +
+          (world.simulated ? world.surface.type + ' · ' : '') + outcome(record, time) +
           ' · ' +
           host.name +
           ' · Accelerated simulation' +
           (limited ? ' · Insufficient data for a close pass' : '')
         )
       }
-      const pass = event.worlds.find((r) => time >= r.pass && time < r.hit + 4)
+      const pass = event.worlds.findLast((r) => time >= r.pass && time < r.hit + 4)
       if (pass) return pass.name + ' · ' + outcome(pass, time) + ' · Simulation'
-      const lost = event.worlds.filter((r) => time >= r.retire).length
+      const active = event.worlds.filter(r => !r.previousLoss)
+      const lost = active.filter((r) => time >= r.retire).length
       const summary =
         event.mode === 'nova'
           ? (event.massive ? 'Illustrative pulsar' : 'Hypothetical remnant') +
-            (event.worlds.length
-              ? ' · ' + (event.worlds.length - lost) + ' of ' + event.worlds.length + ' remaining'
+            (active.length
+              ? ' · ' + (active.length - lost) + ' of ' + active.length + ' remaining'
               : '')
           : 'Illustrative disk' +
             (lost
-              ? ' · ' + lost + ' disrupted'
-              : event.worlds.length
+              ? ' · ' + lost + ' lost'
+              : active.length
                 ? ' · Select a planet for a close pass'
                 : '')
       return 'What if?  ' + massLabel(event) + ' · ' + summary + ' · Accelerated'
+    }
+    if (host.system && world) return objectFact(host, world)
+    if (host.system) {
+      const { nursery, worlds } = host.system
+      const count = worlds.filter(w => !w.lost).length
+      return count + (count === 1 ? ' simulated planet · ' : ' simulated planets · ') +
+        Number(nursery.rate.toPrecision(3)) + ' days per second' +
+        (nursery.message ? ' · ' + nursery.message : '')
     }
     const count = host === focused && system?.simulated ? system.worlds.length : 0
     if (host !== factHost || world !== factWorld || host.mode !== factMode || count !== factCount) {
@@ -1039,17 +1062,18 @@ function start(data) {
     return factText
   }
   function updateTargets() {
+    const fate = (host, w) => w.lost ?? outcome(host.event.worlds[w.index], time)
     if (flight?.planet && !available(flight.star, flight.planet, time)) {
       const lost = flight.planet
       flight.planet = null
       $('flight').querySelector('span').textContent =
         lost.name +
         ' · ' +
-        outcome(flight.star.event.worlds[lost.index], time) +
+        fate(flight.star, lost) +
         ' · Returning to ' +
         flight.star.name
     }
-    if (!focused?.event) return
+    if (!focused?.event && !focused?.system) return
     if ((hover && !selectable(hover)) || (pivot && !selectable(pivot))) clearTarget()
     if (destination && !selectable(destination)) {
       const lost = destination
@@ -1060,7 +1084,7 @@ function start(data) {
       message(
         lost.name +
           ' · ' +
-          outcome(focused.event.worlds[lost.index], time) +
+          fate(focused, lost) +
           ' · Returning to ' +
           focused.name,
       )
@@ -1078,6 +1102,12 @@ function start(data) {
       search.refresh()
     }, (star,cue) => {
       if (star === focused && !flight) audio.play(cue)
+    }, (star, text) => {
+      search.refresh()
+      if (focused === star) {
+        systemShown = null
+        if (!flight) message(text)
+      }
     })
     if (session.pending) {
       const framed = focused && !destination && Math.abs(distance / focusDistance() - 1) < 0.05
@@ -1152,14 +1182,15 @@ function start(data) {
       const look = s.appearance
       const pulse = s.mode === 'star' && look?.pulse
         ? look.pulse * Math.sin((time * Math.PI * 2) / (s.period ? s.period / 4 : 2.5)) : 0
-      const radius = size * owner.unit * (look?.size ?? 1) * (1 + pulse)
+      const boost = s.event?.mode === 'collapse' ? 1 + 0.105 * Math.log2(s.event.remnant / s.event.mass) : 1
+      const radius = size * owner.unit * (look?.size ?? 1) * (1 + pulse) * boost
       const reveal = closeUpScale(s === focused, distance, camera.aspect, owner.unit)
       object.visible = reveal > 0 && !(s === focused && destination && distance < levels().planetExit * 0.55)
       if (object.visible) {
         object.scale.setScalar(radius * reveal)
         const front = s.mode === 'nova' ? shellRadius(s.event,time) * .14 * owner.unit / radius : 0
         update({ time, age: time - s.start, mode: s.mode, color: s.color, view, grain: look?.grain,
-          front, showPulsar: s.event?.massive })
+          front, reduced, showPulsar: s.event?.massive })
       }
     }
     if (!focused && !flight) {
@@ -1174,6 +1205,7 @@ function start(data) {
     const forming = focused?.mode === 'birth'
     $('skip').hidden = !!flight || !forming
     $('results-button').hidden = !!flight || !focused?.event
+    $('grow').hidden = !!flight || !!destination || !canGrow(focused?.event, time)
     $('pass').hidden = !!flight || !canPass(focused?.event,destination,time)
     $('nova').hidden = $('collapse').hidden = !!(forming || focused?.event)
     $('birth').disabled = !!forming

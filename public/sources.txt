@@ -56,7 +56,7 @@ https://www.solarsystemscope.com/textures/
 https://creativecommons.org/licenses/by/4.0/
 
 Motion and appearance
-One atlas second normally advances the system clock by 0.1 day. Each orbit follows a two-body Kepler model. With a usable stellar mass, a period can supply a missing semimajor axis or vice versa. If the reported axis differs by more than 2% from the period-based estimate, the model uses the estimate and displays both. Limits and projected separations are excluded from the calculation. Missing or limited eccentricities default to circular motion. Insufficient orbital data give an illustrative path. The display compresses spacing, sizes and large radial excursions.
+One atlas second normally advances catalogue systems by 0.1 day. These orbits follow a two-body Kepler model. With a usable stellar mass, a period can supply a missing semimajor axis or vice versa. If the reported axis differs by more than 2% from the period-based estimate, the model uses the estimate and displays both. Limits and projected separations are excluded from the calculation. Missing or limited eccentricities default to circular motion. Insufficient orbital data give an illustrative path. The display compresses spacing, sizes and large radial excursions.
 
 Exoplanet terrain, bands, haze, ice and spin are illustrations. Size, density where supported, and estimated heating guide the artwork. They cannot establish composition, surface conditions or habitability.
 https://science.nasa.gov/exoplanets/planet-types/
@@ -66,13 +66,20 @@ The atlas gives about half the catalogue stars without a known system a simulate
 https://arxiv.org/abs/1706.06204
 
 Star formation
-Each created star starts with a simulated system. Six illustrative stellar models span 0.22 to 10 solar masses, favouring smaller stars. The one-minute sequence overlaps gas infall, stellar brightening, dust clearing and planet growth. The timings, relative sizes, gaps and colours are artistic choices.
+Each created star starts with a rotating disk. Six stellar models span 0.22 to 10 solar masses, favouring smaller stars. The one-minute sequence compresses gas infall, stellar brightening, dust clearing and planet growth. The ignition flare highlights a gradual transition. Pressure maxima collect solids in uneven rings. The model assigns each ring a material budget and approximates gravitational focusing as embryos grow. The visible grains illustrate the flow. Temperature, size, density and a simulated supply of volatiles guide the planet artwork. Surface water and vegetation are fictional.
 https://science.nasa.gov/missions/hubble/hubbles-album-of-planet-forming-disks/
+https://science.nasa.gov/missions/webb/nasas-webb-findings-support-long-proposed-process-of-planet-formation/
+
+The star and embryos interact by Newtonian gravity in the disk plane. A leapfrog integrator takes smaller steps during encounters. Early contact includes an envelope of loose material that dissipates with time. Mergers conserve mass and linear momentum. Rings and moons illustrate debris from oblique impacts. An outward-moving planet beyond the disk escapes if its orbital energy is positive. After a quiet interval, well separated orbits coast on fitted Kepler ellipses. This short simulation cannot establish long-term stability.
 
 Stellar experiments
-The atlas models a same-mass black hole without a kick or drag. A close pass imposes a new transverse velocity at the current position, making that point the far end of a new ellipse. The tidal scale is the planet radius times the cube root of the remnant-to-planet mass ratio. The two passes aim at 92% and 45% of that scale. Full breakup below 70% and partial loss up to 100% are illustrative choices. Breakup is distinct from horizon crossing. The time-lapse slows near closest approach.
+The black hole starts at the original stellar mass without a kick or drag. Double mass instantaneously adds central mass, up to 128 times the original, and refits each supported orbit from its current position and velocity. The apparent shadow size is compressed. Close pass changes one planet’s velocity to put it at the far end of a new ellipse. The tidal scale is the planet radius times the cube root of the remnant-to-planet mass ratio. Grazing and deep passes aim at 92% and 45% of that scale.
+
+Three slow approaches illustrate progressive stripping. The model compares periapsis with a second tidal scale for a denser interior. Rock can lose its mantle and expose a metal-rich core. Gas can stream away while the core remains bound. The layer sizes, strengths, rate of loss and number of passages are illustrative. A sufficiently deep real encounter could destroy a planet on its first pass. Studies of disruption around stars inform this analogy. The model omits fluid dynamics, relativistic capture and the effect of lost material on the orbit.
 https://science.nasa.gov/solar-system/10-questions-you-might-have-about-black-holes/
 https://arxiv.org/abs/1602.07698
+https://arxiv.org/abs/1211.1971
+https://arxiv.org/abs/2310.09399
 
 The supernova model uses a symmetric expanding shell. The reference scenario ejects 8.6 solar masses from a 10-solar-mass star and leaves 1.4 solar masses. A pulsar is one possible illustration. For lower-mass stars below 8 solar masses and white dwarfs, a fictional explosion retains 40% of the initial mass as a generic remnant. Missing stellar masses use the simulated host model or an explicitly assumed solar mass. An unknown catalogue host mass leaves the orbital outcome uncertain.
 

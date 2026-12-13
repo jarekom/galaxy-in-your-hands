@@ -30,7 +30,8 @@ export function elements(world, hostMass) {
 
 export function orbitalPhase(world, time) {
   const days = world.elements.days ?? world.illustrativeDays
-  return world.phase + tau * ((time * daysPerSecond) / days)
+  const elapsed = (time - (world.epoch ?? 0)) * (world.rate ?? daysPerSecond)
+  return world.phase + tau * (elapsed / days)
 }
 
 export function spinAngle(world, time) {
@@ -63,7 +64,13 @@ export function stateAt(world, time) {
     sin = Math.sin(angle)
   const minor = Math.sqrt(1 - e * e)
   const rate = tau / days / (1 - e * cos)
-  const vector = (x, y) => [x, y * Math.cos(world.tilt), y * Math.sin(world.tilt)]
+  const c = Math.cos(world.periAngle ?? 0),
+    s = Math.sin(world.periAngle ?? 0)
+  const vector = (x, y) => [
+    x * c - y * s,
+    (x * s + y * c) * Math.cos(world.tilt),
+    (x * s + y * c) * Math.sin(world.tilt),
+  ]
   return {
     position: vector(au * (cos - e), au * minor * sin),
     velocity: vector(-au * sin * rate, au * minor * cos * rate),
@@ -132,6 +139,15 @@ export function conicPosition({ x, y, e, a, peri, mean, rate }, days) {
   return x.map((value, i) => value * u + y[i] * v)
 }
 
+export function boundState(path, days) {
+  const { a, e, x, y, mean, rate } = path
+  const E = eccentricAnomaly(mean + rate * days, e)
+  const speed = (a * rate) / (1 - e * Math.cos(E))
+  const u = -Math.sin(E) * speed
+  const v = Math.sqrt(1 - e * e) * Math.cos(E) * speed
+  return { position: conicPosition(path, days), velocity: x.map((c, i) => c * u + y[i] * v) }
+}
+
 export function escapeDays({ fate, mean, rate, peri, e, a }, distance) {
   if (fate === 'Bound') return Infinity
   if (fate === 'Marginal') {
@@ -144,6 +160,7 @@ export function escapeDays({ fate, mean, rate, peri, e, a }, distance) {
 
 // Display units per AU at a particular point on the original orbit.
 export function displayScale(world, position) {
+  if (world.periAngle != null) return world.orbit / world.elements.au
   const e = Math.min(0.28, world.elements.e)
   return (world.orbit * (1 - e * e)) / (Math.hypot(...position) + e * position[0])
 }

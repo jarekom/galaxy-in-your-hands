@@ -37,8 +37,8 @@ const phases = [
   [0, 'Cloud collapse', 'Gravity draws gas and dust inward.', 'birth'],
   [feeding, 'Feeding protostar', 'The growing star draws gas from the disk.', 'accretion'],
   [ignition, 'Ignition', 'The star brightens as the inner disk clears.', 'ignition'],
-  [clearing, 'Planet formation', 'Dust collects into worlds along gaps in the disk.'],
-  [readyAt(0), 'Young system', 'Choose a planet as it emerges from the dust.'],
+  [clearing, 'Planet formation', 'Orbiting embryos sweep up dust and clear gaps.'],
+  [readyAt(0), 'Young system', 'Select a world or watch its neighbours change its orbit.'],
   [maturity, 'Mature system'],
 ]
 
@@ -52,6 +52,7 @@ export function formationAt(age) {
     mature: age >= maturity,
     feed: ease(age / ignition),
     ignite: ease((age - ignition) / (clearing - ignition)),
+    flare: ease((age - ignition + 0.32) / 0.4) * Math.exp(-1.7 * Math.max(0, age - ignition - 0.08)),
     thin: ease((age - ignition) / (48 - ignition)),
     fade: 1 - ease((age - maturity / 2) / (maturity / 2)),
   }
@@ -62,7 +63,16 @@ function ease(fraction) {
   return progress * progress * (3 - 2 * progress)
 }
 
-export function growth(age, index) {
-  const duration = readyAt(0) - ignition
+export function growth(age, index, density = 0) {
+  const duration = readyAt(0) - ignition + Math.min(index * 3, 10 * density)
   return ease(1 + (age - readyAt(index)) / duration)
+}
+
+// Gravitational focusing raises the capture area by 1 + v_esc²/v_disp².
+// At fixed bulk density v_esc scales with radius. Integrate dr/du ∝
+// 1 + (focus*r)² over the available dust supply u, normalized to r(1)=1.
+export function accretedSize(age, world) {
+  const supply = growth(age, world.index, world.densityPeak)
+  if (!world.focus || supply === 1) return supply
+  return Math.tan(supply * Math.atan(world.focus)) / world.focus
 }

@@ -106,8 +106,8 @@
       <p id="model"></p>
       <section id="encounter" hidden>
         <h3 id="pass-title"></h3>
-        <p>Changing this planet’s velocity sends it inward. A grazing pass sheds material.
-          A deep pass tears the planet apart outside the horizon. Other orbits stay the same.</p>
+        <p>Change this planet’s velocity and follow three close approaches. Grazing strips outer layers.
+          A deeper orbit can tear apart even the dense core. Timing and material loss are illustrative.</p>
         <div><button id="graze">Grazing pass</button><button id="deep">Deep pass</button></div>
       </section>
       <div id="outcomes"></div>
@@ -175,6 +175,7 @@
         </button>
         <button id="skip" hidden>Skip time-lapse</button>
         <button id="results-button" hidden>Outcomes</button>
+        <button id="grow" hidden title="Double the black hole’s mass and accelerate the orbits">Double mass</button>
         <button id="pass" hidden>Close pass</button>
       </div>
       <button id="help">
@@ -268,7 +269,7 @@
         Visit Canopus to discover simulated planets. Search for them by name after visiting.
         For exploration, about half the stars without a known system get simulated planets.
         All Andromeda planets here are simulated. Exoplanet surfaces and spins are illustrations.
-        One atlas second advances orbits by 2.4 hours. Sizes and distances are compressed.
+        One atlas second advances catalogue orbits by 2.4 hours. Created systems run faster. Sizes and distances are compressed.
       </p>
       <button id="learn">Show animated gestures</button>
       <p>
@@ -279,14 +280,16 @@
       <p>
         Choose Black hole or Supernova to try a “What if?” simulation. A planet targets its host star.
         Check the name and confirm within five seconds by button or gesture. Hold the matching pose for one second.
-        A same-mass black hole leaves orbits intact. Select a planet and choose Close pass to change its velocity.
+        A same-mass black hole leaves orbits intact. Choose Double mass to tighten orbits,
+        or select a planet and choose Close pass to change its velocity.
         A supernova heats planets before the slower shell changes their paths. Open Outcomes for the model
         and each planet’s fate. Reload to clear simulations and created stars.
         Search for forming stars or supernova remnants to revisit them.
       </p>
       <p>
         Create a star to watch gas settle into a disk. Rotate the view as planets grow over a minute.
-        Choose a planet when its name appears, or use Skip time-lapse to see the mature system.
+        Select a planet to see its type. Skip time-lapse jumps to the end of disk clearing.
+        Gravity keeps acting between planets as the system settles.
       </p>
     </dialog>
     <script type="module" src="/main.js"></script>

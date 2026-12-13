@@ -1,5 +1,11 @@
 # Genesis Star Atlas
 
+## Unreleased
+
+- Watch a new star flare and planets grow as they sweep through a spinning disk. Follow close encounters, impacts and changes in orbit.
+- Select a simulated planet to see what kind of world formed there.
+- Increase a black hole’s mass and watch planets respond. Follow gas and rock as they peel away on close passes.
+
 ## 1.1.0 — Gesture navigation, planetary systems and stellar experiments
 
 - Zoom from a galaxy into a star system, then on to a planet. Zoom back out along the same path and stop anywhere in between.

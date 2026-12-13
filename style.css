@@ -880,6 +880,12 @@ dialog::backdrop {
   top: calc(4.2vh + 114px);
 }
 @media (max-width: 590px) {
+  body:has(#worlds:not([hidden])) #notice {
+    top: calc(4.2vh + 106px);
+  }
+  body:has(#player:not([hidden])):has(#worlds:not([hidden])) #notice {
+    top: calc(4.2vh + 166px);
+  }
   #player:not([hidden]) ~ #worlds {
     top: calc(4.2vh + 114px);
   }
@@ -1089,6 +1095,7 @@ body.clean canvas:not(#skeleton) {
   overflow-wrap: anywhere;
 }
 #outcomes span:last-child,
+#grow,
 #skip,
 #pass {
   color: var(--blue);

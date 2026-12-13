@@ -81,7 +81,7 @@ export function randomStream(key) {
   }
 }
 
-function surface(world, host) {
+export function surface(world, host) {
   const draw = randomStream('surface:1:' + world.id)
   const { earthMasses, limits = {}, elements } = world
   const size = limits.earthRadii ? null : world.earthRadii
@@ -101,26 +101,56 @@ function surface(world, host) {
   const hot = temp > 850
   const cold = temp > 0 && temp < 235
   const gas = size > 3 || (density && density < 2 && size > 1.5)
-  const style = gas ? 'bands' : !size ? 'haze' : cold ? 'ice' : 'terrain'
+  // A volatile budget is part of the simulated disk. Never infer surface
+  // water or life from an archive radius and equilibrium temperature.
+  const water = world.simulated && temp >= 235 && temp <= 335 ? world.volatiles : 0
+  const style = gas
+    ? 'bands'
+    : !size
+      ? 'haze'
+      : cold
+        ? 'ice'
+        : water > 0.72
+          ? 'ocean'
+          : water > 0.26
+            ? 'continents'
+            : 'terrain'
+  const green = style === 'continents' && temp < 310 && draw() < 0.5
+  const type = {
+    bands: size >= 6 ? 'Gas giant' : 'Gas-rich planet',
+    haze: 'Hazy planet',
+    ice: 'Cold rocky planet',
+    ocean: 'Ocean planet',
+    continents: green
+      ? 'Earth-like planet with simulated vegetation'
+      : 'Earth-like planet with barren continents',
+    terrain: hot ? 'Hot rocky planet' : 'Arid rocky planet',
+  }[style]
   const palette = hot
     ? [0xf2ac67, 0xc55c42, 0xffce89]
     : cold
-      ? [0x6597bd, 0x98ccca, 0x96a2d5]
+      ? temp < 155
+        ? [0x6597bd, 0x8fbccc, 0x96a2d5]
+        : [0x929ba4, 0xb1bbc5, 0x97989d]
       : gas
         ? [0xc98e67, 0x799bbd, 0xd0a37a]
-        : [0xb57956, 0x798e95, 0xbd9b71, 0x9b786c]
+        : [0xc77b51, 0xb96547, 0xbd9b71, 0xaf725b]
   return {
     style,
+    type,
+    green,
     density,
     color: palette[Math.floor(draw() * palette.length)],
     seed: draw() * 93,
     haze: (gas || !size ? 0.65 : 0.18) + draw() * 0.3,
-    ice: cold ? 0.65 + draw() * 0.35 : hot || !temp ? 0 : draw() * 0.3,
+    ice: cold ? 0.65 + draw() * 0.35 : temp && temp < 350 ? 0.38 : 0,
   }
 }
 
+export const displayRadius = (radii) => 0.054 + 0.032 * Math.sqrt(Math.min(14, radii || 1))
+
 export function prepareWorlds(host, records) {
-  return records
+  const worlds = records
     .map((record) => ({
       ...record,
       id: host.id + ':planet:' + record.name,
@@ -138,8 +168,23 @@ export function prepareWorlds(host, records) {
         tilt: world.tilt ?? (draw() - 0.5) * 0.08,
         illustrativeDays: 10 + 70 * draw(),
         illustrativeSpin: 0.6 + draw() * 3,
-        radius: 0.054 + 0.032 * Math.sqrt(Math.min(14, world.earthRadii || 1)),
-        orbit: 0.79 + (records.length === 1 ? 0.87 : (2.24 * index) / (records.length - 1)),
+        radius: displayRadius(world.earthRadii),
+        orbit: world.orbit ?? 1.66,
       }
     })
+  // Reserve room for the enlarged globes, then apportion the rest by log distance.
+  if (worlds.length > 1 && !records[0].orbit) {
+    let span = 0
+    const offsets = worlds.map(({ elements }, i) => {
+      if (i) {
+        const ratio = elements.au / worlds[i - 1].elements.au
+        span += 0.26 + Math.min(1.6, Math.log(ratio || 2)) * 0.28
+      }
+      return span
+    })
+    worlds.forEach((world, i) => {
+      world.orbit = 0.79 + (2.24 * offsets[i]) / span
+    })
+  }
+  return worlds
 }

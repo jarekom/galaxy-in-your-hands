@@ -1,11 +1,13 @@
 import * as T from 'three'
 import { eccentricAnomaly, orbitalPhase, spinAngle } from './orbits.js'
-import { changedPosition, eventTime } from './stellar-events.js'
-import { diskTilt, formationAt, growth } from './formation.js'
+import { changedPosition, eventTime, tidalStage } from './stellar-events.js'
+import { accretedSize, diskTilt, formationAt } from './formation.js'
 import { available } from './session.js'
-import { createDisk, createFragments, createShock, disposeEffect } from './debris.js'
+import { createDisk, createFragments, createShock, createStream, disposeEffect } from './debris.js'
 
 const globe = new T.SphereGeometry(1, 96, 64)
+const satellite = new T.SphereGeometry(0.21, 24, 16)
+const moonRock = new T.MeshBasicMaterial({ color: 0xb6b1a9 })
 const loader = new T.TextureLoader()
 const textures = new Map()
 function surfaceMap(name) {
@@ -60,8 +62,13 @@ function atmosphere(detail) {
       light: { value: 1 },
       heat: { value: 0 },
       damage: { value: 0 },
+      tidalAxis: { value: new T.Vector3() },
+      extension: { value: 1 },
+      core: { value: 0 },
       bands: { value: false },
       veil: { value: false },
+      terrain: { value: 0 },
+      green: { value: false },
       seed: { value: 0 },
       ice: { value: 0 },
       haze: { value: 0 },
@@ -69,16 +76,23 @@ function atmosphere(detail) {
     vertexShader: `
       varying vec3 surface, norm;
       varying vec2 coord;
+      uniform vec3 tidalAxis;
+      uniform float extension;
       void main() {
         coord = uv;
         surface = position;
-        norm = normalMatrix * normal;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+        // Deform along the line to the hole without turning the texture.
+        float width = inversesqrt(extension);
+        vec3 along = tidalAxis * dot(position,tidalAxis);
+        vec3 stretched = along*extension + (position-along)*width;
+        norm = normalMatrix * (along/extension + (normal-along)/width);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(stretched, 1.);
       }`,
     fragmentShader: `
       uniform vec3 tint, lightDir;
-      uniform bool bands, veil, mapped, detail, inspecting;
-      uniform float seed, ice, haze, light, heat, damage;
+      uniform bool bands, veil, mapped, detail, inspecting, green;
+      uniform int terrain;
+      uniform float seed, ice, haze, light, heat, damage, core;
       uniform sampler2D globeMap;
       varying vec3 surface, norm;
       varying vec2 coord;
@@ -100,33 +114,54 @@ function atmosphere(detail) {
         else v+=.095;
         return v;
       }
-      vec3 illustrate(vec3 p) {
-        vec3 q=p*(3.+mod(seed,4.))+seed;
-        float cloud=layers(q);
-        vec3 bright=mix(tint,vec3(1.,.97,.91),.72);
-        if(veil) return mix(.48*tint,bright,smoothstep(.2,.85,cloud));
-        float grain=layers(q*3.+cloud*3.);
+      vec3 illustrate(vec3 p,vec3 n) {
+        vec3 q=p*1.65+seed;
+        float broad=layers(q);
+        if(veil) return tint*(.79+.4*broad);
         if(bands) {
-          float lat=p.y+.085*(cloud-.5)+.028*(grain-.5);
-          float wave=sin(lat*(29.+mod(seed,26.))+seed)+.5*sin(lat*113.+grain);
-          float jet=.46+.24*wave+.58*(grain-.5);
-          return mix(tint*.42,bright,smoothstep(.03,1.,jet))+.1*grain;
+          float lat=p.y+.025*(broad-.5);
+          float jets=layers(vec3(q.x*.8,lat*24.,q.z*.8));
+          return tint*(.97+.05*sin(lat*17.+seed)+.15*(jets-.5))+.045*jets;
         }
-        float ridges=abs(grain-.48);
-        float altitude=cloud+.23*ridges;
-        vec3 land=mix(tint*.34,tint,smoothstep(.28,.56,altitude));
-        land=mix(land,bright,smoothstep(.55,.8,altitude));
-        land*=.74+.45*grain+.18*ridges;
-        float frost=smoothstep(1.05-ice*.69,1.21-ice*.69,abs(p.y)+.37*(grain-.5));
-        land=mix(land,vec3(.82,.92,1.)*(.75+.4*grain),frost);
-        return mix(land,bright,haze*smoothstep(.52,.8,layers(q*.71+grain*.6)));
+        float relief=layers(q*7.+broad*4.);
+        float frost=smoothstep(.89,.97,abs(p.y)+.14*(relief-.5))*step(.1,ice);
+        vec3 snow=vec3(.83,.91,.99)*(.86+.22*relief);
+        if(terrain==1) return mix(tint*(.77+.28*broad+.16*relief),snow,.6*frost);
+        float warp=layers(q*2.3+relief*.4);
+        float ridges=1.-smoothstep(.0,.07,abs(warp-.5));
+        if(terrain>=2){
+          float height=layers(q+vec3(warp,broad,relief)*.62)+.13*(relief-.5);
+          float coast=terrain==2 ? 0. : smoothstep(.49,.506,height);
+          vec3 sea=mix(vec3(.025,.14,.35),vec3(.035,.49,.67),
+            terrain==2 ? .16+.24*broad : smoothstep(.35,.53,height));
+          sea+=vec3(.85,.92,1.)*pow(max(0.,reflect(-lightDir,n).z),65.)*(.48+.4*relief);
+          vec3 plains=green ? vec3(.19,.39,.17) : vec3(.65,.46,.28);
+          vec3 land=mix(vec3(.85,.73,.48),plains,smoothstep(.49,.54,height));
+          land=mix(land,vec3(.42,.34,.23),.67*ridges)*(.68+.66*relief);
+          land=mix(land,snow,smoothstep(.67,.78,height+.055*ridges));
+          vec3 ground=mix(sea,land,coast);
+          float vapour=layers(q*2.8+vec3(3.*warp,relief*.5,broad));
+          return mix(mix(ground,snow,frost),vec3(.92,.96,1.),.77*smoothstep(.54,.77,vapour));
+        }
+        // Incised channels, terraced walls and highland ridges follow
+        // warped contours rather than independent patches of colour.
+        float river=abs(p.y+.31*p.x+.62*(warp-.5)+.13*(relief-.5));
+        float canyon=(1.-smoothstep(.004,.045,river))*smoothstep(.24,.59,broad);
+        float tributary=(1.-smoothstep(.0,.012,abs(relief-.5)))*(1.-smoothstep(.03,.18,river));
+        float rock=.53+.36*broad+.42*relief+.14*ridges-.28*canyon-.14*tributary;
+        rock+=.16*exp(-90.*abs(river-.04))*smoothstep(.24,.59,broad);
+        return mix(tint*rock,snow,frost);
       }
       void main() {
-        vec3 albedo=mapped ? texture2D(globeMap,coord).rgb : illustrate(normalize(surface));
         vec3 normalV=normalize(norm);
+        vec3 albedo=mapped ? texture2D(globeMap,coord).rgb : illustrate(normalize(surface),normalV);
+        if(core>0.) {
+          vec3 metal=vec3(.61,.5,.43)*(.6+.7*layers(surface*2.3));
+          albedo=mix(albedo,metal+vec3(.85)*pow(max(0.,normalV.z),14.),core);
+        }
         float phase=dot(lightDir,normalV);
         float rim=pow(1.-max(0.,normalV.z),3.);
-        float fill=inspecting ? .15+.2*max(0.,normalV.z) : .14;
+        float fill=inspecting ? .23+.24*max(0.,normalV.z) : .16;
         vec3 rgb=albedo*(fill+(1.16-fill)*sqrt(max(0.,phase)))+
           mix(tint,vec3(.7,.84,1.),.42)*rim*(.09+haze*smoothstep(-.24,.44,phase));
         rgb *= light;
@@ -149,6 +184,7 @@ export function createPlanets(detail = true, reduced = false) {
     tangent = new T.Vector3(),
     normal = new T.Vector3()
   const basis = new T.Matrix4()
+  const inverse = new T.Quaternion()
   function effect(key, create) {
     if (!effects.has(key)) {
       const item = create()
@@ -183,22 +219,27 @@ export function createPlanets(detail = true, reduced = false) {
     object.scale.setScalar(0.14 * unit)
     object.rotation.set((star.seed ? diskTilt : -0.85) + view.y, 0, 0.25, 'ZXY')
     object.rotateZ(view.x)
-    if (forming && !selected) effect('disk', () => createDisk(planets, detail, reduced)).update(age)
+    const disk = forming && !selected && effect('disk', () => createDisk(planets, detail, reduced))
     if (event?.mode === 'nova' && !selected && !reduced) effect('shock', createShock).update(event, time)
-    const clock = event ? eventTime(event, time) : time
     while (bodies.length < planets.length) {
       const planet = new T.Mesh(globe, atmosphere(detail))
-      const orbit = new T.LineLoop(path, track)
+      const orbit = new T.LineLoop(path, track.clone())
       const ring = new T.Mesh(band, rings)
       ring.rotation.x = 1.15
       planet.add(ring)
+      const moon = new T.Mesh(satellite, moonRock)
+      planet.add(moon)
       object.add(orbit, planet)
-      bodies.push({ planet, orbit, ring })
+      bodies.push({ planet, orbit, ring, moon })
     }
-    bodies.forEach(({ planet, orbit, ring }, i) => {
+    bodies.forEach(({ planet, orbit, ring, moon }, i) => {
       const spec = planets[i]
       planet.visible = orbit.visible = !!spec
       if (!spec) return
+      if (spec.lost) {
+        planet.visible = orbit.visible = false
+        return
+      }
       if (selected && selected !== spec) {
         planet.visible = orbit.visible = false
         return
@@ -206,30 +247,31 @@ export function createPlanets(detail = true, reduced = false) {
       const { radius, tilt, surface } = spec
       const record = event?.worlds[i]
       const elapsed = time - record?.hit
-      const pass = record?.pass != null
+      const pass = tidalStage(record, time)
       const ready = available(star, spec, time)
-      const size = forming ? growth(age, i) : 1
+      const size = forming ? accretedSize(age, spec) : 1
       const broken = record && record.retire === record.hit && record.hit != null
-      const fragments =
-        !reduced &&
-        elapsed < 3.5 &&
-        (pass ? elapsed > -2 && record.damage !== 'Intact' : broken && elapsed >= 0)
+      const fragments = !reduced && (pass ? pass.shedding : broken && elapsed >= 0 && elapsed < 3.5)
       planet.visible = size > 0 && (!event || ready)
-      orbit.visible = ready && !selected
+      orbit.visible = (ready || (forming && !reduced && size > 0.3)) && !selected && !spec.escaping
+      orbit.material.opacity = 0.21 * T.MathUtils.smoothstep(size, 0.3, 1)
       if (!planet.visible && !fragments) return
       const e = spec.elements.e
+      const clock = event ? eventTime(event, time, spec.rate) : time
       const angle = eccentricAnomaly(orbitalPhase(spec, clock), e)
       // Compress extreme radial excursions, preserving the true direction to the host.
-      const visualE = Math.min(e, 0.28)
+      const visualE = spec.rate ? e : Math.min(e, 0.28)
       const cos = Math.cos(angle),
         sin = Math.sin(angle)
       const x = cos - e,
         y = Math.sqrt(1 - e * e) * sin
       const scale = (spec.orbit * (1 - visualE ** 2)) / (1 - e * cos + visualE * x)
       orbit.scale.set(spec.orbit, spec.orbit * Math.sqrt(1 - visualE ** 2), 1)
-      orbit.position.set(-spec.orbit * visualE, 0, 0)
-      orbit.rotation.set(tilt, 0, 0)
+      orbit.rotation.set(tilt, 0, spec.periAngle ?? 0, 'ZXY')
+      orbit.position.set(-spec.orbit * visualE, 0, 0).applyQuaternion(orbit.quaternion)
       planet.position.set(x * scale, y * scale, 0).applyQuaternion(orbit.quaternion)
+      if (spec.escaping)
+        planet.position.fromArray(spec.escapeState.position).divideScalar(star.system.nursery.unit)
       const changed = changedPosition(event, record, broken ? Math.min(time, record.hit) : time)
       if (changed) {
         planet.position.fromArray(changed).multiplyScalar(record.scale)
@@ -239,8 +281,11 @@ export function createPlanets(detail = true, reduced = false) {
           // Magnify the inner part of the imposed arc outside the illustrated shadow.
           const apo = path.a * (1 + path.e) * record.scale
           const fraction = planet.position.length() / apo
-          const floor = Math.min(0.76, apo * 0.74)
-          planet.position.setLength(floor + (apo - floor) * Math.sqrt(fraction))
+          const floor = Math.max(0.64, Math.min(0.84, apo * 0.8))
+          const intro = T.MathUtils.smoothstep(time - record.pass, 0, 1)
+          planet.position.setLength(
+            T.MathUtils.lerp(planet.position.length(), floor + (apo - floor) * Math.sqrt(fraction), intro),
+          )
         } else if (path.fate === 'Bound' && !selected && ready) {
           const a = path.a * record.scale
           orbit.visible = true
@@ -250,23 +295,37 @@ export function createPlanets(detail = true, reduced = false) {
         }
       }
       if (fragments) {
-        const debris = effect(i, () => createFragments(pass, detail))
-        debris.update(elapsed)
+        const debris = pass
+          ? effect(i, () => createStream(detail, record.gas && !pass.breaking))
+          : effect(i, () => createFragments(detail))
+        if (pass) debris.update(pass, planet.position.length() / radius)
+        else debris.update(elapsed)
         debris.object.position.copy(planet.position)
         debris.object.scale.setScalar(radius)
         orient(debris.object, planet.position, tilt)
       }
-      const loss = record?.damage === 'Partial loss' && elapsed >= 0
-      planet.scale.setScalar(radius * size * (loss ? 0.85 : 1))
+      const remaining = Math.min(pass?.size ?? 1, record?.remaining ?? 1)
+      const loss = remaining < 1
+      planet.scale.setScalar(radius * size * remaining)
       planet.rotation.set(Math.PI / 2 + (spec.rings ? -0.4 : 0.17), spinAngle(spec, time), tilt, 'ZXY')
-      const stretch =
-        pass && record.damage !== 'Intact' ? 1 - T.MathUtils.smoothstep(Math.abs(elapsed), 0, 2) : 0
-      if (stretch) {
-        orient(planet, planet.position, tilt)
-        planet.scale.multiply(new T.Vector3(1 + 1.45 * stretch, 1 - 0.36 * stretch, 1 - 0.36 * stretch))
-      }
+      const stretch = reduced ? 0 : (pass?.stretch ?? 0)
+      const { extension, tidalAxis } = planet.material.uniforms
+      extension.value = 1 + 1.25 * stretch
+      tidalAxis.value
+        .copy(planet.position)
+        .normalize()
+        .applyQuaternion(inverse.copy(planet.quaternion).invert())
+      const since = age - spec.impact
+      const settling = !event && !reduced && since >= 0
       ring.visible = !!spec.rings && !loss && !stretch
+      ring.scale.setScalar(settling ? T.MathUtils.smoothstep(since, 0.4, 3.5) : 1)
       ring.rotation.set(Math.PI / 2, 0, 0)
+      moon.visible = !!spec.moon && !loss && !stretch
+      if (moon.visible) {
+        const angle = 1.4 * time - spinAngle(spec, time)
+        moon.position.set(2.85 * Math.cos(angle), 0, 2.85 * Math.sin(angle))
+        moon.scale.setScalar(settling ? T.MathUtils.smoothstep(since, 1.5, 5) : 1)
+      }
       const { lightDir, tint, bands, veil, seed, ice, haze, globeMap, mapped, light, heat, damage } =
         planet.material.uniforms
       const dim = selected ? 0.68 : 0.52
@@ -282,7 +341,12 @@ export function createPlanets(detail = true, reduced = false) {
         time >= record?.flash
           ? 0.14 + 0.6 * Math.exp(record.flash - time) + (elapsed >= 0 ? 1.2 * Math.exp(-elapsed * 0.66) : 0)
           : stretch * 0.6
-      damage.value = elapsed >= 0 ? (surfaceDamage[record.damage] ?? 0) : 0
+      damage.value = pass?.breaking
+        ? Math.min(1, stretch)
+        : elapsed >= 0
+          ? (surfaceDamage[record.damage] ?? 0)
+          : 0
+      planet.material.uniforms.core.value = Math.max(pass?.core ?? 0, record?.exposed ?? 0)
       globeMap.value = surfaceMap(spec.map)
       planet.material.uniforms.inspecting.value = !!selected
       mapped.value = !!spec.map
@@ -290,13 +354,24 @@ export function createPlanets(detail = true, reduced = false) {
       tint.value.setHex(surface.color).convertLinearToSRGB()
       bands.value = surface.style === 'bands'
       veil.value = surface.style === 'haze'
+      planet.material.uniforms.terrain.value = { ice: 1, ocean: 2, continents: 3 }[surface.style] ?? 0
+      planet.material.uniforms.green.value = surface.green
+      if (settling && since < 3.5) {
+        const debris = effect('impact' + i, () => createFragments(detail))
+        debris.update(since)
+        debris.object.position.copy(planet.position)
+        debris.object.scale.setScalar(radius)
+        heat.value += 2 * Math.exp(-since * 1.3)
+      }
       seed.value = surface.seed
       ice.value = surface.ice
       haze.value = (spec.map ? 0.45 : surface.haze) * (1 - damage.value)
       orbit.renderOrder = 27
-      planet.renderOrder = lightDir.value.z > 0 ? 28 : 32
+      // Keep the demonstration visible against the magnified, transparent disk.
+      planet.renderOrder = !pass && lightDir.value.z > 0 ? 28 : 32
       ring.renderOrder = planet.renderOrder + 1
     })
+    if (disk) disk.update(age, bodies)
     release(false)
   }
   function position(index, target) {
@@ -309,21 +384,24 @@ export function createPlanets(detail = true, reduced = false) {
     const pointer = new T.Vector2(2 * x - 1, 1 - 2 * y)
     ray.setFromCamera(pointer, camera)
     const origin = star.fx.object.position
-    const pixels = innerHeight * camera.projectionMatrix.elements[5] / 2
+    const pixels = (innerHeight * camera.projectionMatrix.elements[5]) / 2
     const sun = origin.clone().project(camera)
-    const starRadius = star.fx.object.scale.x * pixels / (camera.position.z - origin.z)
-    const delta = (a, b) => Math.hypot((a.x - b.x) * innerWidth / 2, (a.y - b.y) * innerHeight / 2)
-    let best, nearest = Infinity, gap = Infinity
+    const starRadius = (star.fx.object.scale.x * pixels) / (camera.position.z - origin.z)
+    const delta = (a, b) => Math.hypot(((a.x - b.x) * innerWidth) / 2, ((a.y - b.y) * innerHeight) / 2)
+    let best,
+      nearest = Infinity,
+      gap = Infinity
     for (const world of worlds) {
       const body = bodies[world.index]
-      if (!body?.planet.visible || (star.mode === 'birth' && !body.orbit.visible)) continue
+      if (!body?.planet.visible) continue
       position(world.index, projected)
       const depth = camera.position.z - projected.z
       const behind = projected.z < origin.z
       projected.project(camera)
       if (depth <= 0 || projected.z > 1 || projected.z < -1) continue
-      const radius = pixels * world.radius * object.scale.x / depth
-      if (behind && (delta(pointer, sun) < starRadius || delta(projected, sun) + radius < starRadius)) continue
+      const radius = (pixels * world.radius * object.scale.x) / depth
+      if (behind && (delta(pointer, sun) < starRadius || delta(projected, sun) + radius < starRadius))
+        continue
       const hit = ray.intersectObjects(body.ring.visible ? [body.planet, body.ring] : [body.planet], false)[0]
       if (hit && hit.distance < nearest) {
         nearest = hit.distance

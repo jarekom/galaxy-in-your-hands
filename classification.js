@@ -70,6 +70,13 @@ const limit = flag => flag === 1 ? '< ' : flag === -1 ? '> ' : ''
 
 function planetFact(star, world, name) {
   const { elements, limits = {}, days, au } = world
+  if (world.simulated && world.surface) {
+    const features = [world.surface.type]
+    if (world.rings) features.push('debris rings')
+    if (world.moon) features.push('one moon')
+    return features.join(' · ') + '  ·  ' + world.temperature + ' K at formation · ' +
+      (world.escaping ? 'Escaping' : rounded(au) + ' AU · ' + rounded(days) + ' days') + ' · Simulated'
+  }
   const period = days > 0 && !limits.days ? ' every ' + Number(days.toPrecision(5)) + ' days' : ''
   const facts = [world.name + ' orbits ' + name + period + '.']
   if (world.simulated) facts.push('Simulated')

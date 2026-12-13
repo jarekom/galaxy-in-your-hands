@@ -54,7 +54,7 @@ function traceRays() {
 
 const fragmentShader = /* glsl */ `
 varying vec2 pos;
-uniform float t, age, grain, front;
+uniform float t, age, grain, front, flare;
 uniform bool showPulsar;
 uniform vec2 formation;
 uniform int event;
@@ -252,6 +252,9 @@ vec4 ignition(vec2 p) {
   vec4 star=sun(p/size,0.);
   star.rgb*=mix(vec3(.7,.26,.08),vec3(1.),ignite)+.16*swell;
   star.rgb+=vec3(1.,.54,.19)*exp(-length(p)*1.46)*(.46+.32*feed)*(1.-ignite);
+  float r=length(p);
+  float rays=exp(-abs(p.y)*18.-abs(p.x)*.45)+.46*exp(-abs(p.x)*38.-abs(p.y));
+  star.rgb+=vec3(1.,.9,.72)*flare*(3.2*exp(-.72*r)+1.55*rays);
   return star;
 }
 
@@ -375,6 +378,7 @@ export function createStar() {
     grain: { value: 1 },
     front: { value: 0 },
     formation: { value: new THREE.Vector2() },
+    flare: { value: 0 },
     showPulsar: { value: false },
     age: { value: 0 },
     t: { value: 0 },
@@ -398,11 +402,12 @@ export function createStar() {
   const sparks = makeSparks(uniforms)
   sparks.visible = false
   object.add(mesh, sparks)
-  function update({ time, mode, age, color, view, grain = 1, front = 0, showPulsar = false }) {
+  function update({ time, mode, age, color, view, grain = 1, front = 0, showPulsar = false, reduced = false }) {
     uniforms.front.value = front
     uniforms.showPulsar.value = showPulsar
     if (mode === 'birth') {
-      const {feed,ignite} = formationAt(age)
+      const {feed,ignite,flare} = formationAt(age)
+      uniforms.flare.value = reduced ? 0 : flare
       uniforms.formation.value.set(feed,ignite)
     }
     uniforms.grain.value = grain

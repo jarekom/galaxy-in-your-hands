@@ -1,8 +1,10 @@
 import {
+  boundState,
   conic,
   conicPosition,
   daysPerSecond,
   displayScale,
+  eccentricAnomaly,
   escapeDays,
   orbitalPhase,
   solarMu,
@@ -17,7 +19,7 @@ const c = 299792458
 const G = 6.6743e-11
 export const flashDelay = 0.9
 export const diskReady = 6.8
-export const passDuration = 8
+export const passDuration = 6
 
 // The time-lapse starts slowly to separate the light front from the shell.
 // Continue at a constant rate after the initial ramp, even on a late revisit.
@@ -88,7 +90,7 @@ function crossing(world, launch, speed) {
     hi = (world.elements.au * (1 + world.elements.e)) / perDay
   for (let i = 0; i < 40; i++) {
     const mid = (lo + hi) / 2
-    const state = stateAt(world, launch + mid / daysPerSecond)
+    const state = stateAt(world, launch + mid / (world.rate ?? daysPerSecond))
     if (Math.hypot(...state.position) > perDay * mid) lo = mid
     else hi = mid
   }
@@ -102,7 +104,7 @@ function explosion(world, event) {
   }
   const light = crossing(world, launch, c)
   const shell = crossing(world, launch, event.speed)
-  const state = stateAt(world, launch + shell.days / daysPerSecond)
+  const state = stateAt(world, launch + shell.days / (world.rate ?? daysPerSecond))
   const scale = displayScale(world, state.position)
   const record = {
     flash: light.at,
@@ -129,13 +131,30 @@ export function stellarEvent(star, system, mode, epoch) {
     simulatedSystem: system.simulated,
     ...scenario(star, system, mode),
   }
-  event.worlds = system.worlds.map((world) => ({
-    id: world.id,
-    name: world.name,
-    phase: orbitalPhase(world, epoch),
-    state: stateAt(world, epoch),
-    ...(mode === 'nova' ? explosion(world, event) : {}),
-  }))
+  event.worlds = system.worlds.map((world) => {
+    const record = { id: world.id, name: world.name }
+    if (world.lost) return { ...record, previousLoss: true, damage: world.lost, retire: epoch, hit: epoch }
+    if (world.escaping) {
+      const path = conic(world.escapeState, event.mass)
+      const scale = 1 / system.nursery.unit
+      return {
+        ...record,
+        state: world.escapeState,
+        departing: true,
+        path,
+        scale,
+        rate: world.rate,
+        damage: 'Already unbound',
+        retire: epoch + escapeDays(path, 4.5 / scale) / world.rate,
+      }
+    }
+    return {
+      ...record,
+      phase: orbitalPhase(world, epoch),
+      state: stateAt(world, epoch),
+      ...(mode === 'nova' ? explosion(world, event) : {}),
+    }
+  })
   return event
 }
 
@@ -156,61 +175,179 @@ export function canPass(event, world, time) {
   )
     return false
   const record = event.worlds[world.index]
-  return record?.id === world.id && !record.path && !!tidalRadius(world, event.mass)
+  return (
+    record?.id === world.id &&
+    !world.lost &&
+    !world.escaping &&
+    record.pass == null &&
+    !!tidalRadius(world, event.remnant)
+  )
+}
+
+// A cinematic clock only changes how quickly the ellipse is traversed.
+// Resolve the short interval around every periapsis, even at high e.
+function passAngle(e, x) {
+  const slope = Math.min(Math.PI, 3 * Math.acos(e))
+  return slope * x + (Math.PI - slope) * x ** 5
+}
+
+function elapsedDays(record, time) {
+  if (record.pass == null) return (time - record.boost) * record.rate
+  const { path, closest } = record
+  const cycles = (time - closest) / (2 * passDuration)
+  const laps = Math.floor(cycles + 0.5)
+  const E = passAngle(path.e, 2 * (cycles - laps))
+  return (laps * 2 * Math.PI + E - path.e * Math.sin(E) - path.mean) / path.rate
+}
+
+function currentState(world, record, time) {
+  if (!record.path) return stateAt(world, time)
+  return boundState(record.path, elapsedDays(record, time))
+}
+
+function encounter(record, world, time, tidal) {
+  const { path } = record
+  const ratio = path.peri / tidal
+  const gas = world.surface.style === 'bands'
+  // r_t scales as density^(-1/3). Compare with a denser inner layer.
+  // Densities in g/cm³, layer fractions and passage count are illustrative.
+  const density = (5.5134 * world.earthMasses) / world.earthRadii ** 3
+  const coreLimit = Math.cbrt(Math.min(0.5, density / (gas ? 8 : 12)))
+  const damage = ratio < coreLimit ? 'Tidal breakup' : ratio <= 1 ? 'Partial loss' : 'Intact'
+  const passes = damage === 'Intact' ? 1 : 3
+  const initial = eccentricAnomaly(path.mean, path.e)
+  let lo = -1,
+    hi = 1
+  for (let i = 0; i < 48; i++) {
+    const mid = (lo + hi) / 2
+    if (passAngle(path.e, mid) < initial) lo = mid
+    else hi = mid
+  }
+  const closest = time - (passDuration * (lo + hi)) / 2 + (initial > 0 ? 2 * passDuration : 0)
+  const hit = closest + (passes - 1) * 2 * passDuration
+  Object.assign(record, {
+    pass: time,
+    closest,
+    passes,
+    hit,
+    gas,
+    tidal,
+    damage,
+    ratio,
+    coreSize: Math.cbrt(gas ? 0.12 : 0.32) * coreLimit,
+    retire: damage === 'Tidal breakup' ? hit : Infinity,
+  })
+}
+
+export function tidalStage(record, time) {
+  if (record?.pass == null || time < record.pass) return
+  const lap = Math.max(
+    0,
+    Math.min(record.passes - 1, Math.round((time - record.closest) / (2 * passDuration))),
+  )
+  const elapsed = time - record.closest - lap * 2 * passDuration
+  const contact = Math.max(0, 1 - Math.abs(elapsed) / 2.6)
+  const u = Math.min(1, Math.max(0, (elapsed + 2.3) / 3.6))
+  const progress = lap + u * u * (3 - 2 * u)
+  const deep = record.ratio < 0.8
+  const depth = Math.min(1, Math.max(0, (1 - record.ratio) * 3))
+  const stripped = Math.min(1, progress / (deep ? 2 : 3)) * depth
+  const core = Math.max(0, (stripped - 0.75) * 4)
+  const breaking = record.damage === 'Tidal breakup' && lap === 2
+  const size =
+    (1 - stripped * (1 - record.coreSize)) * (breaking ? Math.min(1, Math.max(0, -elapsed / 0.9)) : 1)
+  return {
+    lap,
+    elapsed,
+    size,
+    core,
+    breaking,
+    stretch: contact * contact * (0.3 + 0.9 * depth),
+    shedding: record.damage !== 'Intact' && elapsed > -2.6 && elapsed < 3.5,
+  }
+}
+
+export function canGrow(event, time) {
+  return (
+    event?.mode === 'collapse' &&
+    time >= event.epoch + diskReady &&
+    event.remnant < event.mass * 128 &&
+    !event.worlds.some((r) => r.pass != null && time < r.hit + 3.5)
+  )
+}
+
+// Instantaneous addition of central mass without an impulse on the planets.
+// Keep a common accelerated clock until a body enters the tidal demonstration.
+export function increaseMass(event, worlds, time) {
+  if (!canGrow(event, time)) return false
+  event.remnant *= 2
+  const adjusted = []
+  for (const w of worlds) {
+    const r = event.worlds[w.index]
+    if (time >= r.retire || w.elements.illustrative || w.escaping || (event.assumed && !w.simulated)) continue
+    const state = currentState(w, r, time)
+    const path = conic(state, event.remnant)
+    const scale = r.scale ?? displayScale(w, state.position)
+    const tidal = tidalRadius(w, event.remnant)
+    const previous = tidalStage(r, time)
+    if (previous) {
+      r.remaining = previous.size
+      r.exposed = previous.core
+    }
+    Object.assign(r, {
+      boost: time,
+      state,
+      path,
+      scale,
+      pass: undefined,
+      hit: undefined,
+      damage: r.remaining < 1 ? 'Partial loss' : 'Orbit contracted',
+    })
+    if (tidal && path.peri <= tidal) encounter(r, w, time, tidal)
+    else adjusted.push(r)
+  }
+  if (adjusted.length) {
+    const rate = Math.min(...adjusted.map((r) => (2 * Math.PI) / r.path.rate)) / 5
+    for (const r of adjusted) r.rate = rate
+  }
+  return true
 }
 
 // Set the current position to apoapsis. The new transverse speed fixes the
 // periapsis analytically, so an entire encounter can fall between two frames.
 export function sendOnPass(event, world, time, penetration = 0.45) {
   if (!canPass(event, world, time) || !(penetration > 0)) return false
-  const { position, velocity } = stateAt(world, time)
+  const record = event.worlds[world.index]
+  const { position, velocity } = currentState(world, record, time)
   const start = Math.hypot(...position)
-  const tidal = tidalRadius(world, event.mass)
+  const tidal = tidalRadius(world, event.remnant)
   const peri = tidal * penetration
   if (peri >= start) return false
   const radial = position.reduce((sum, x, i) => sum + x * velocity[i], 0) / start ** 2
   const tangent = velocity.map((v, i) => v - radial * position[i])
-  const speed = Math.sqrt((2 * solarMu * event.mass * peri) / (start * (start + peri)))
+  const speed = Math.sqrt((2 * solarMu * event.remnant * peri) / (start * (start + peri)))
   const path = conic(
     { position, velocity: tangent.map((x) => (x * speed) / Math.hypot(...tangent)) },
-    event.mass,
+    event.remnant,
   )
   path.mean = -Math.PI
-  const hit = time + passDuration
-  const damage = path.peri < 0.7 * tidal ? 'Tidal breakup' : path.peri <= tidal ? 'Partial loss' : 'Intact'
-  Object.assign(event.worlds[world.index], {
-    pass: time,
-    hit,
-    path,
-    tidal,
-    damage,
-    scale: displayScale(world, position),
-    retire: damage === 'Tidal breakup' ? hit : Infinity,
-  })
+  record.path = path
+  record.scale ??= displayScale(world, position)
+  encounter(record, world, time, tidal)
   return true
 }
 
-export function eventTime(event, time) {
+export function eventTime(event, time, rate = daysPerSecond) {
   const launch = event.epoch + flashDelay
-  return event.mode === 'nova' && time > launch ? launch + novaDays(time - launch) / daysPerSecond : time
+  return event.mode === 'nova' && time > launch ? launch + novaDays(time - launch) / rate : time
 }
 
 export function changedPosition(event, record, time) {
   if (!record?.path) return
-  if (record.pass != null) {
-    const elapsed = time - record.pass
-    if (elapsed < 0) return
-    // Slow the view through the last 90° near periapsis, even for distant
-    // worlds. Convert eccentric anomaly back to elapsed days.
-    const half = Math.PI / record.path.rate
-    let days = 2 * half + (elapsed - 2 * passDuration) * daysPerSecond
-    if (elapsed < 2 * passDuration) {
-      const x = elapsed / passDuration - 1
-      const slope = Math.min(Math.PI, 4 * Math.acos(record.path.e))
-      const E = slope * x + (Math.PI - slope) * x ** 5
-      days = half + (E - record.path.e * Math.sin(E)) / record.path.rate
-    }
-    return conicPosition(record.path, days)
+  if (record.departing) return conicPosition(record.path, (time - event.epoch) * record.rate)
+  if (event.mode === 'collapse') {
+    if (time < (record.pass ?? record.boost)) return
+    return conicPosition(record.path, elapsedDays(record, time))
   }
   if (time >= record.hit)
     return conicPosition(record.path, novaDays(time - event.epoch - flashDelay) - record.days)
@@ -219,9 +356,30 @@ export function changedPosition(event, record, time) {
 export function outcome(record, time) {
   if (time >= record.retire)
     return record.retire === record.hit ? record.damage : 'Escaped · ' + record.damage
+  if (record.departing) return record.damage
   if (time >= record.hit) return (record.path?.fate ?? 'Orbit uncertain') + ' · ' + record.damage
+  if (time >= record.pass) {
+    const { lap, elapsed, core, breaking } = tidalStage(record, time)
+    const material = breaking
+      ? 'Core breaking apart'
+      : core
+        ? 'Dense core exposed'
+        : record.gas
+          ? 'Gas streaming away'
+          : lap
+            ? 'Mantle stripping'
+            : 'Crust fragmenting'
+    return (
+      'Pass ' +
+      (lap + 1) +
+      ' of ' +
+      record.passes +
+      ' · ' +
+      (elapsed < -2.6 ? 'Falling inward' : elapsed > 2.6 ? 'Moving outward' : material)
+    )
+  }
+  if (time >= record.boost) return 'Bound · ' + record.damage
   if (time >= record.flash) return 'Flash heating · shell approaching'
-  if (time >= record.pass) return 'Close pass · falling inward'
   return record.state ? 'Original orbit' : 'Illustrative orbit'
 }
 

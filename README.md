@@ -85,14 +85,16 @@ Focus a star or one of its planets and choose **Supernova** or **Black hole**. C
 
 These are accelerated, fictional experiments, including for stars like the Sun. Open **Outcomes** to see the assumed masses, the model and each planet’s current state. Use a marker or search to revisit a system. The simulation continues while you explore elsewhere. Reload to restore the catalogue and remove created stars.
 
-- **Black hole** keeps the same mass. In the absence of a kick or drag, orbits continue unchanged. After the disk forms, select Earth and choose **Close pass**. The experiment changes just that planet’s velocity. A grazing encounter strips material and a deep encounter breaks the planet up outside the horizon. This control requires a modelled orbit and usable masses and radius.
+- **Black hole** starts at the original mass. After the disk forms, choose **Double mass** in the system view to tighten the orbits. To try a close encounter, select a planet and choose **Close pass**. Follow three approaches as rock fragments or gas streams away. A dense core can survive, depending on the depth of the encounter. Close passes require a modelled orbit and usable masses and radius.
 - **Supernova** sends light ahead of an expanding shell. At each planet, the shell’s arrival changes the central mass in a two-body orbit model. Orbital escape and physical damage are separate outcomes. For example, Earth can escape intact in the hypothetical solar explosion. If your planet breaks up or leaves the system, the camera returns to its host. Its outcome remains listed, and it leaves search and navigation.
 
-The model omits gravitational interactions between planets, remnant kicks and fluid dynamics. The accretion disk, inspection light, damage bands and debris are illustrations. [Modelling assumptions and references](public/sources.txt) describe the energy scales, mass loss and tidal approximation.
+These two stellar experiments use independent planetary paths and omit remnant kicks and fluid dynamics. The accretion disk, inspection light, damage bands and debris are illustrations. [Modelling assumptions and references](public/sources.txt) describe the energy scales, mass loss and tidal approximation.
 
 ## Creating stars
 
-Press **N** or hold two V signs in the galaxy view. Rotate the disk while the cloud collapses and the star brightens. Planets grow in gaps and become selectable one by one. The time-lapse lasts one minute of atlas time. **Skip time-lapse** reveals the same mature system immediately. Search for **forming stars** during growth or use the star’s name afterwards. The reduced motion setting pauses swirling gas and grains and suppresses the shell and fragment animations.
+Press **N** or hold two V signs in the galaxy view. Watch for the ignition flare as the cloud collapses. Planets sweep up material in dense rings of the rotating disk. Select one to see its simulated type and estimated formation temperature. **Skip time-lapse** advances to the end of the first minute. Search for **forming stars** during growth or use the star’s name afterwards. Reduced motion suppresses the flare, swirling grains, shell and fragments.
+
+Created systems keep running on an accelerated clock after the dust clears. Mutual gravity can change orbits, bring planets together or eject a world. Some impacts leave rings or a moon. The orbit guides follow the current paths. Once the orbits stay well separated, the planets continue on Kepler ellipses.
 
 ## Exploring planets
 
