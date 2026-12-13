@@ -30,7 +30,7 @@ test('inclusion, multiplicity, types and packing over 10,000 fixed IDs', () => {
       types[p.family]++
       total++
       assert.ok(p.simulated && p.temperature > 0 && p.days > 0)
-      assert.ok(p.eccentricity <= 0.065 && Math.abs(p.tilt) < 0.04)
+      assert.ok(p.eccentricity >= 0.02 && p.eccentricity <= 0.21 && Math.abs(p.tilt) <= 0.18)
       const inner = p.au * (1 - p.eccentricity)
       assert.ok(inner > solarRadiusAU * host.solarRadii + p.earthRadii * 0.00004264)
       if (!index) continue

@@ -60,6 +60,7 @@ export function starType(star) {
 
 export function starLabel(star) {
   const type = starType(star)
+  if (star.seed && !star.event) return star.classification.type + ' · ' + star.kind + ' · Simulation'
   if (star.event || star.source === 'Simulation') return type + ' · Simulation'
   if (star.classification?.type && star.spectrum) return type + ' · ' + star.kind
   return star.kind
@@ -70,6 +71,15 @@ const limit = flag => flag === 1 ? '< ' : flag === -1 ? '> ' : ''
 
 function planetFact(star, world, name) {
   const { elements, limits = {}, days, au } = world
+  if (world.simulated && world.surface) {
+    const features = [world.surface.type]
+    const activity = { lava: 'lava flows', gas: 'volcanic gas vents', ice: 'ice volcanoes' }
+    if (world.surface.activity) features.push(activity[world.surface.activity])
+    if (world.rings) features.push('debris rings')
+    if (world.moon) features.push(world.moon.type)
+    return features.join(' · ') + '  ·  ' + world.temperature + ' K at formation · ' +
+      (world.escaping ? 'Escaping' : rounded(au) + ' AU · ' + rounded(days) + ' days') + ' · Simulated'
+  }
   const period = days > 0 && !limits.days ? ' every ' + Number(days.toPrecision(5)) + ' days' : ''
   const facts = [world.name + ' orbits ' + name + period + '.']
   if (world.simulated) facts.push('Simulated')

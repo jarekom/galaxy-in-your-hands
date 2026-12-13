@@ -1,5 +1,6 @@
 import { prepareWorlds, randomStream } from './planet-data.js'
 import { periodDays } from './orbits.js'
+import { createNursery } from './accretion.js'
 
 const version = 'systems:1:'
 const earthsPerSun = 332946
@@ -65,6 +66,88 @@ const examples = {
   ],
 }
 
+function createDiskSystem(star) {
+  const host = hostModel(star)
+  const draw = randomStream('disk:' + star.seed)
+  const orientation = randomStream('orientation:' + star.seed)
+  // Each pressure maximum supplies a finite reservoir. Widths and heights
+  // are independent so neighbouring rings seldom have the same spacing.
+  const count = 3 + Math.floor(draw() * 3)
+  const lanes = []
+  let span = 0
+  for (let i = 0; i < count; i++) {
+    if (i) span += 0.65 + 1.3 * draw()
+    lanes.push({ offset: span, density: 0.25 + 0.75 * draw() })
+  }
+  const edge = host.solarRadii * solarRadiusAU
+  const unit = Math.max(12 * edge, 0.5 * edge * (host.temperature / (295 + draw() * 150)) ** 2)
+  const records = []
+  const inner = 0.79 + 0.13 * draw()
+  const outer = 2.75 + 0.27 * draw()
+  const richest = lanes.slice(0, -1).sort((a, b) => b.density - a.density)[0]
+  for (const lane of lanes) {
+    const orbit = inner + ((outer - inner) * lane.offset) / span
+    const au = orbit * unit
+    const temperature = Math.round(host.temperature * Math.sqrt(edge / (2 * au)) * (0.86 + 0.13 * draw()))
+    const cold = temperature < 245
+    const family =
+      cold && lane.density > 0.86
+        ? 'giant'
+        : cold && lane.density > 0.67
+          ? 'neptune'
+          : lane.density > 0.68
+            ? 'intermediate'
+            : 'rocky'
+    const options = examples[family]
+    const [mass, radius] = options[Math.floor(draw() * options.length)]
+    const budget = 0.5 + lane.density
+    const fragments = lane === richest && lane.density > 0.53
+    const record = {
+      au,
+      orbit,
+      temperature,
+      family,
+      densityPeak: lane.density,
+      earthMasses: mass * budget,
+      earthRadii: radius * Math.cbrt(budget),
+      volatiles: Math.max(0, Math.min(1, draw() * 0.85 + (340 - temperature) / 430)),
+      simulated: true,
+      tilt: (0.035 + 0.15 * orientation()) * (orientation() < 0.5 ? -1 : 1),
+      node: orientation() * 2 * Math.PI,
+      periAngle: orientation() * 2 * Math.PI,
+      eccentricity: fragments ? 0.025 * draw() : 0.045 + 0.16 * draw(),
+      rings: family === 'giant' && draw() < 0.45,
+    }
+    records.push(record)
+    // Dense rings can fragment into two embryos. Start them on neighbouring
+    // ellipses with different mean motions, and let gravity decide the outcome.
+    if (fragments) {
+      record.periAngle = 0
+      const ratio = 1.055 + 0.055 * draw()
+      const share = 0.12 + 0.22 * draw()
+      const sibling = {
+        ...record,
+        orbit: orbit * ratio,
+        au: au * ratio,
+        sibling: true,
+        earthMasses: record.earthMasses * share,
+        earthRadii: record.earthRadii * Math.cbrt(share),
+        eccentricity: 1 - 1 / ratio + 0.035 * (draw() - 0.5),
+        rings: false,
+      }
+      record.earthMasses *= 1 - share
+      record.earthRadii *= Math.cbrt(1 - share)
+      records.push(sibling)
+    }
+  }
+  records.forEach((p, i) => {
+    p.days = periodDays(p.au, host.mass)
+    p.name = star.name + ' ' + String.fromCharCode(98 + i)
+  })
+  const worlds = prepareWorlds({ ...host, id: star.id }, records)
+  return { host, worlds, simulated: true, nursery: createNursery(host, worlds, unit, draw) }
+}
+
 function generate(star) {
   const host = hostModel(star)
   const draw = randomStream(version + 'properties:' + (star.seed ?? star.id))
@@ -90,8 +173,8 @@ function generate(star) {
       family,
       earthMasses: mass * scale ** 3,
       earthRadii: radius * scale,
-      eccentricity: 0.065 * draw() ** 2,
-      tilt: (draw() - 0.5) * 0.07,
+      eccentricity: 0.02 + 0.19 * draw() ** 2,
+      tilt: (draw() - 0.5) * 0.36,
       rank: draw() + (giant ? 0.65 : family === 'neptune' ? 0.4 : 0),
     })
   }
@@ -115,6 +198,7 @@ function generate(star) {
         ...candidate,
         name: star.name + ' ' + String.fromCharCode(98 + records.length),
         simulated: true,
+        volatiles: randomStream('water:' + star.id + ':' + records.length)(),
         au,
         days: periodDays(au, host.mass),
         spinDays: null,
@@ -129,6 +213,9 @@ function generate(star) {
 // A committed event remembers whether the system was already discovered.
 // A remnant never gets a fresh draw.
 export function resolveSystem(star, enabled = true) {
-  if (enabled && (star.mode === 'birth' || star.event?.simulatedSystem || eligible(star))) return generate(star)
+  if (enabled && star.source === 'Simulation' && star.seed && !star.core)
+    return (star.system ??= createDiskSystem(star))
+  if (enabled && (star.mode === 'birth' || star.event?.simulatedSystem || eligible(star)))
+    return generate(star)
   return { worlds: star.planets ?? [], simulated: false }
 }

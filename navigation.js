@@ -5,7 +5,8 @@ import { MathUtils } from 'three'
 export function zoomLevels(base, unit, aspect, planet) {
   const size = unit / Math.min(1, aspect)
   const system = 1.66 * size
-  const world = planet ? 1.48 * planet.radius * (planet.rings ? 2 : 1) * size : 0
+  const framing = planet?.rings ? 2 : planet?.moon ? 1.25 : 1
+  const world = planet ? 1.48 * planet.radius * framing * size : 0
   return { world, system, planetEntry: 1.14 * size, planetExit: 1.25 * size, mapEntry: 10 * size, mapLimit: base / (10 * size) }
 }
 

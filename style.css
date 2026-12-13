@@ -436,6 +436,117 @@ header {
   white-space: nowrap;
   flex-shrink: 0;
 }
+#impact-view {
+  position: fixed;
+  top: calc(4.2vh + 68px);
+  right: var(--edge);
+  width: min(29vw, 404px, 35vh);
+  aspect-ratio: 1.58;
+  pointer-events: none;
+  border: 1px solid #b8d5ff40;
+  border-radius: 15px;
+  box-shadow: inset 0 0 38px #476da12a;
+}
+#impact-view span {
+  display: block;
+  text-align: center;
+  color: #dbe9ff;
+  background: linear-gradient(#0e1c33, transparent);
+  border-radius: 15px;
+  padding: 9px 0 20px;
+  font-size: 12px;
+}
+#inspector {
+  position: fixed;
+  left: var(--edge);
+  top: calc(4.2vh + 68px);
+  width: clamp(238px, 19vw, 286px);
+  max-height: calc(90dvh - 108px - var(--fact-height, 122px));
+  overflow: auto;
+  scrollbar-width: thin;
+  border: 1px solid #b8d5ff38;
+  border-radius: 18px;
+  background: linear-gradient(125deg, #101b30ee, #070c19cc);
+  backdrop-filter: blur(16px);
+  font-variant-numeric: tabular-nums;
+}
+#inspect-toggle {
+  border: 0;
+  background: transparent;
+  padding: 0 16px;
+  width: 100%;
+  justify-content: space-between;
+  color: var(--blue);
+  letter-spacing: .14em;
+  font-size: 10.5px;
+  text-transform: uppercase;
+}
+#inspect-toggle:focus-visible { outline-offset: -3px }
+#inspect-toggle svg { width: 16px }
+#inspect-toggle[aria-expanded=false] svg { transform: rotate(180deg) }
+#inspect-body { padding: 0 16px 15px }
+#inspect-title {
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: -.02em;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+#inspect-title:before {
+  content: '';
+  display: inline-block;
+  width: .78em;
+  height: .78em;
+  margin-right: .5em;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 30%, white, var(--tint) 30%, #121525 92%);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--tint) 40%, transparent);
+}
+#inspect-note { font-size: 12px; color: #b2c2da; margin-top: 5px; overflow-wrap: anywhere }
+#formation-progress { width: 100%; height: 5px; accent-color: var(--tint); margin-top: 12px }
+#measurements {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 7px;
+  font-size: 12px;
+  margin: 12px 0 0;
+  padding-top: 12px;
+  border-top: var(--line);
+}
+#measurements dt { color: #a9bbd3 }
+#measurements dd { margin: 0; text-align: right }
+#clock { display: flex; gap: 4px; margin-top: 14px }
+#clock button { flex: 1; min-width: 0; height: 30px; padding: 0; font-size: 12px }
+#clock [aria-pressed=true] { background: #21415f; border-color: #96d4ff82 }
+body.clean #inspector,
+body:has(#tutorial:not(.wait):not([hidden])) #inspector { visibility: hidden }
+@media (max-width: 1040px) {
+  #inspector { max-height: calc(90dvh - 260px - var(--fact-height, 90px)) }
+}
+@media (max-width: 590px) {
+  #impact-view {
+    top: calc(4.2vh + 111px);
+    width: min(78vw, 30dvh);
+    left: var(--edge);
+  }
+  body:has(#impact-view:not([hidden])) :is(#inspector,#notice) { visibility: hidden }
+  body:has(#player:not([hidden])) :is(#inspector, #impact-view) { margin-top: 60px }
+  #inspector {
+    top: calc(4.2vh + 111px);
+    width: calc(100vw - 2 * var(--edge) - 52px);
+    max-height: min(26dvh, 222px);
+    border-radius: 15px;
+  }
+  #inspect-toggle { height: 32px; font-size: 10px }
+  #inspect-body { padding-bottom: 12px }
+  #inspect-title { font-size: 15px }
+  #measurements { grid-template-columns: repeat(2, 1fr auto); font-size: 11px; gap: 5px 8px; margin-top: 8px; padding-top: 8px }
+  #measurements dd { max-width: 68px }
+  #clock { margin-top: 10px }
+}
+@media (max-height: 545px) {
+  #inspector { max-height: 32dvh }
+}
 #sun-pin {
   position: fixed;
   transform: translate(-50%, 14px);
@@ -880,6 +991,12 @@ dialog::backdrop {
   top: calc(4.2vh + 114px);
 }
 @media (max-width: 590px) {
+  body:has(#worlds:not([hidden])) #notice {
+    top: calc(4.2vh + 106px);
+  }
+  body:has(#player:not([hidden])):has(#worlds:not([hidden])) #notice {
+    top: calc(4.2vh + 166px);
+  }
   #player:not([hidden]) ~ #worlds {
     top: calc(4.2vh + 114px);
   }
@@ -1089,6 +1206,7 @@ body.clean canvas:not(#skeleton) {
   overflow-wrap: anywhere;
 }
 #outcomes span:last-child,
+#grow,
 #skip,
 #pass {
   color: var(--blue);

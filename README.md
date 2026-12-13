@@ -15,6 +15,8 @@ npm start
 
 On Windows, **Start Genesis.cmd** also installs dependencies on first launch and opens the atlas. Press **/** to search, **H** for controls or **C** to enable the camera. Camera access requires localhost or HTTPS. MediaPipe processes camera frames on your device and may send performance and usage metrics to Google. [MediaPipe Tasks privacy notice](public/licenses/mediapipe-NOTICE.txt)
 
+Run `npm run preview` to build the current checkout and serve the production preview. Run `npm run dev` for live updates while editing.
+
 ## Deploy
 
 Genesis runs in the browser. Vite builds the site into `dist/`, including the catalogues, textures and camera model. Serve that directory at the root of a site over HTTPS.
@@ -85,14 +87,18 @@ Focus a star or one of its planets and choose **Supernova** or **Black hole**. C
 
 These are accelerated, fictional experiments, including for stars like the Sun. Open **Outcomes** to see the assumed masses, the model and each planet’s current state. Use a marker or search to revisit a system. The simulation continues while you explore elsewhere. Reload to restore the catalogue and remove created stars.
 
-- **Black hole** keeps the same mass. In the absence of a kick or drag, orbits continue unchanged. After the disk forms, select Earth and choose **Close pass**. The experiment changes just that planet’s velocity. A grazing encounter strips material and a deep encounter breaks the planet up outside the horizon. This control requires a modelled orbit and usable masses and radius.
+- **Black hole** starts at the original stellar mass. Choose **Double mass** to tighten the orbits. After the disk forms, select Earth and choose **Close pass**. A grazing or deep encounter can strip material, expose a core or break up a planet. This control requires a modelled orbit and usable masses and radius.
 - **Supernova** sends light ahead of an expanding shell. At each planet, the shell’s arrival changes the central mass in a two-body orbit model. Orbital escape and physical damage are separate outcomes. For example, Earth can escape intact in the hypothetical solar explosion. If your planet breaks up or leaves the system, the camera returns to its host. Its outcome remains listed, and it leaves search and navigation.
 
-The model omits gravitational interactions between planets, remnant kicks and fluid dynamics. The accretion disk, inspection light, damage bands and debris are illustrations. [Modelling assumptions and references](public/sources.txt) describe the energy scales, mass loss and tidal approximation.
+The two stellar experiments use independent planetary paths from the moment of transformation and omit remnant kicks and fluid dynamics. The accretion disk, inspection light, damage bands and debris are illustrations. [Modelling assumptions and references](public/sources.txt) describe the energy scales, mass loss and tidal approximation.
 
 ## Creating stars
 
-Press **N** or hold two V signs in the galaxy view. Rotate the disk while the cloud collapses and the star brightens. Planets grow in gaps and become selectable one by one. The time-lapse lasts one minute of atlas time. **Skip time-lapse** reveals the same mature system immediately. Search for **forming stars** during growth or use the star’s name afterwards. The reduced motion setting pauses swirling gas and grains and suppresses the shell and fragment animations.
+Press **N** or hold two V signs in the galaxy view. Star formation shows the star’s spectral type, mass, radius and temperature as the cloud collapses. Each group of five births spans five stellar families. Planets grow in the disk and become selectable one by one. **Skip time-lapse** advances to the end of the first minute. Search for **forming stars** during growth or use the star’s name afterwards.
+
+Watch for a close-up as neighbouring worlds approach. A glancing impact can exchange material and send both bodies into new orbits. A merger can leave rings or a moon. Select a survivor to inspect the impact and its changed properties. Reduced motion suppresses the close-up, flare, moving grains and ejecta.
+
+To replay an example, open the atlas with `?seed=5` for a glancing impact or `?seed=2` for a merger. Create the first star in Andromeda and choose **Skip time-lapse**. The encounters occur about six and eleven seconds later, respectively.
 
 ## Exploring planets
 
@@ -100,7 +106,7 @@ Press **G** to cycle through known systems. Search for **Canopus** in the Milky 
 
 For variety, about half of catalogue stars without known systems get one to eight simulated planets. This is a design choice. Every planet shown in Andromeda is simulated. A created star starts with a seeded system. Known systems keep their catalogue membership.
 
-One second on the atlas clock normally advances planetary motion by 2.4 hours. Supernovae use a shared accelerating clock for light, ejecta and planetary paths. Close passes speed up the approach and slow down near the closest point. The clock slows during long frame gaps. Orbital spacing and sizes are compressed. The eight mapped planets use signed rotation periods. The other surfaces and spins are illustrations. The panel flags estimated values, projected separations and illustrative orbits. See the [data sources and modelling assumptions](public/sources.txt).
+Use **Star details** to change orbital speed in a catalogue system. At 1×, Earth completes a year in about 30 seconds. The star, planets and modelled moons pull on one another. Orbit guides update as their paths change. Catalogue systems resume when revisited. Created systems keep evolving while you explore. Planet details shows modelled distance, period, eccentricity and tilt alongside available physical measurements. The lower-left caption retains reported values. Body sizes, spacing and stellar motion are compressed. Spins use a separate display clock so surfaces remain visible. See the [data sources and modelling assumptions](public/sources.txt).
 
 Use `?systems=off` to explore only catalogue systems or `?effects=low` to reduce surface detail, dust and debris. The two settings work independently.
 

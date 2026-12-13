@@ -30,11 +30,15 @@ export function elements(world, hostMass) {
 
 export function orbitalPhase(world, time) {
   const days = world.elements.days ?? world.illustrativeDays
-  return world.phase + tau * ((time * daysPerSecond) / days)
+  const elapsed = (time - (world.epoch ?? 0)) * (world.rate ?? daysPerSecond)
+  return world.phase + tau * (elapsed / days)
 }
 
 export function spinAngle(world, time) {
-  return world.phase + (tau * time * daysPerSecond) / (world.spinDays ?? world.illustrativeSpin)
+  return (
+    (world.spinPhase ?? world.phase) +
+    (tau * (time - (world.spinEpoch ?? 0)) * daysPerSecond) / (world.spinDays ?? world.illustrativeSpin)
+  )
 }
 
 // Solve M = E - e sin(E). Safeguard Newton's step near periapsis.
@@ -55,6 +59,22 @@ export function eccentricAnomaly(mean, e) {
   return angle
 }
 
+// Rz(node) Rx(inclination) Rz(argument of periapsis). A live fit can
+// supply the two in-plane unit vectors directly, including retrograde paths.
+export function orbitalBasis(world) {
+  if (world.basis) return world.basis
+  const node = world.node ?? 0,
+    peri = world.periAngle ?? 0
+  const c = Math.cos(node),
+    s = Math.sin(node)
+  const axis = (angle) => {
+    const x = Math.cos(angle),
+      y = Math.sin(angle) * Math.cos(world.tilt)
+    return [c * x - s * y, s * x + c * y, Math.sin(angle) * Math.sin(world.tilt)]
+  }
+  return { x: axis(peri), y: axis(peri + Math.PI / 2) }
+}
+
 export function stateAt(world, time) {
   const { au, days, e, illustrative } = world.elements
   if (illustrative) return null
@@ -63,7 +83,8 @@ export function stateAt(world, time) {
     sin = Math.sin(angle)
   const minor = Math.sqrt(1 - e * e)
   const rate = tau / days / (1 - e * cos)
-  const vector = (x, y) => [x, y * Math.cos(world.tilt), y * Math.sin(world.tilt)]
+  const basis = orbitalBasis(world)
+  const vector = (x, y) => basis.x.map((c, i) => c * x + basis.y[i] * y)
   return {
     position: vector(au * (cos - e), au * minor * sin),
     velocity: vector(-au * sin * rate, au * minor * cos * rate),
@@ -132,6 +153,15 @@ export function conicPosition({ x, y, e, a, peri, mean, rate }, days) {
   return x.map((value, i) => value * u + y[i] * v)
 }
 
+export function boundState(path, days) {
+  const { a, e, x, y, mean, rate } = path
+  const E = eccentricAnomaly(mean + rate * days, e)
+  const speed = (a * rate) / (1 - e * Math.cos(E))
+  const u = -Math.sin(E) * speed
+  const v = Math.sqrt(1 - e * e) * Math.cos(E) * speed
+  return { position: conicPosition(path, days), velocity: x.map((c, i) => c * u + y[i] * v) }
+}
+
 export function escapeDays({ fate, mean, rate, peri, e, a }, distance) {
   if (fate === 'Bound') return Infinity
   if (fate === 'Marginal') {
@@ -144,6 +174,7 @@ export function escapeDays({ fate, mean, rate, peri, e, a }, distance) {
 
 // Display units per AU at a particular point on the original orbit.
 export function displayScale(world, position) {
+  if (world.densityPeak != null) return world.orbit / world.elements.au
   const e = Math.min(0.28, world.elements.e)
-  return (world.orbit * (1 - e * e)) / (Math.hypot(...position) + e * position[0])
+  return (world.orbit * (1 - e * e)) / (Math.hypot(...position) + e * dot(position, orbitalBasis(world).x))
 }
