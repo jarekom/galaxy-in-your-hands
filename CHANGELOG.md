@@ -1,6 +1,6 @@
 # Genesis Star Atlas
 
-## 1.1.0 — Gesture navigation, planetary systems and stellar experiments (unreleased)
+## 1.1.0 — Gesture navigation, planetary systems and stellar experiments
 
 - Zoom from a galaxy into a star system, then on to a planet. Zoom back out along the same path and stop anywhere in between.
 - Point at a star or planet until the ring turns green, then pinch to focus. The target holds through small movements and brief tracking gaps. Close your hand to stop steering, or point at a button until the ring fills to activate it.
