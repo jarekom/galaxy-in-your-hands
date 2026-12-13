@@ -32,6 +32,7 @@ function describe(points, aspect) {
     confirm: pinch < 0.4 && reach > 0.68,
     grab: raised >= 2,
     open: clear && count === 4,
+    reopen: clear && count >= 3,
     point: clear && extended[0] && count === 1,
     peace: clear && extended[0] && extended[1] && count === 2 && distance(8, 12) > size * 0.32,
     fist: count === 0 && curled >= 3 && reach < 0.93,
@@ -166,16 +167,32 @@ export function gestures(emit, blocked = () => '', ui = {}) {
       enter('pause')
       return status('Paused · open palm to resume')
     }
-    // A stop is immediate. Require stable poses and a stationary reopen
-    // so resuming steering and stopping again cannot count as a repeat.
-    if (firstFist && Math.hypot((a.x - firstFist.x) * aspect, a.y - firstFist.y) > a.size * 0.55)
-      firstFist = null
+    // Reopening belongs to the repeat gesture. Keep it out of the palm
+    // steering and swipe history, even when the fingers unfold unevenly.
+    if (firstFist) {
+      const drift = Math.hypot((a.x - firstFist.x) * aspect, a.y - firstFist.y)
+      if (drift > firstFist.size * 0.85) {
+        firstFist = null
+        if (a.fist) releasePose = 'collapse'
+        else enter('idle')
+      } else if (a.reopen) {
+        if (enter('reopen') >= 100) firstFist.opened = true
+        return repeatHint()
+      } else if (a.point || (a.grip(mode === 'grab') && (a.grab || mode === 'grab'))) {
+        if (enter(a.point ? 'point' : 'grab') < 150) return repeatHint()
+        firstFist = null
+      } else if (!a.fist && !a.peace) {
+        enter('pause')
+        return repeatHint()
+      }
+    }
     if (a.fist || a.peace) {
       target = null
       const action = a.fist ? 'collapse' : 'nova'
       if (releasePose === action) return status('Open palm to resume')
       const allowed = confirmation ? confirmation.mode === action : !!star
       if (a.peace) {
+        if (firstFist && enter('nova') < 150) return repeatHint()
         firstFist = null
         if (allowed) return hold('nova', star ? 'Supernova · ' + star.name : 'Supernova')
         enter('pause')
@@ -191,7 +208,7 @@ export function gestures(emit, blocked = () => '', ui = {}) {
         return status('Black hole · Open hand')
       }
       if (!firstFist && elapsed < repeatWindow)
-        firstFist = { x: a.x, y: a.y, expires: since + repeatWindow }
+        firstFist = { x: a.x, y: a.y, size: a.size, expires: since + repeatWindow }
       return firstFist ? repeatHint() : status('Stopped')
     }
     if (a.open) {
@@ -210,7 +227,6 @@ export function gestures(emit, blocked = () => '', ui = {}) {
       }
       if (a.grab || mode === 'grab') {
         if (enter('grab') < 150) return status('Hold pinch')
-        firstFist = null
         anchor ??= { x: a.x, y: a.y }
         const dx = (a.x - anchor.x) * 0.88, dy = (a.y - anchor.y) * 0.88
         if (Math.hypot(dx, dy) > 0.006) {
@@ -225,7 +241,7 @@ export function gestures(emit, blocked = () => '', ui = {}) {
     }
     if (target && !a.point) return status('Locked · pinch to focus')
     if (a.point) {
-      if (enter('point') >= 150) firstFist = null
+      enter('point')
       const height = globalThis.innerHeight || 800
       const width = globalThis.innerWidth || height * aspect
       cursor = filterTip(cursor, a.tip.x * width, a.tip.y * height, now)
@@ -262,9 +278,7 @@ export function gestures(emit, blocked = () => '', ui = {}) {
       return status(star === null ? 'Point at an object' : 'Point')
     }
     if (a.open) {
-      const elapsed = enter('palm')
-      if (firstFist && elapsed >= 100) firstFist.opened = true
-      if (elapsed < 150) return status('Open palm')
+      if (enter('palm') < 150) return status('Open palm')
       fired = false
       const { x, y } = a
       if (!anchor || Math.hypot(x - anchor.x, y - anchor.y) > 0.34) {
@@ -277,7 +291,6 @@ export function gestures(emit, blocked = () => '', ui = {}) {
       const sx = x - start.x, sy = y - start.y
       const travel = Math.hypot(sx, sy)
       if (now - lastSwipe > 540 && duration >= 0.075 && travel > 0.16 && travel / duration > 1.15) {
-        firstFist = null
         lastSwipe = now
         sweep = []
         anchor = { x, y }
@@ -289,15 +302,12 @@ export function gestures(emit, blocked = () => '', ui = {}) {
         return
       }
       const dx = (x - anchor.x) * 0.8, dy = (y - anchor.y) * 0.8
-      // Ignore small palm jitter during the repeat window. Any actual
-      // rotation ends the sequence, including slow, gradual steering.
-      if (Math.hypot(dx, dy) > (firstFist ? 0.025 : 0.006)) {
-        firstFist = null
+      if (Math.hypot(dx, dy) > 0.006) {
         anchor.x += dx
         anchor.y += dy
         emit({ type: 'rotate', dx, dy })
       }
-      return firstFist ? repeatHint() : status('Rotate')
+      return status('Rotate')
     }
     enter('pause')
     status('Paused')
