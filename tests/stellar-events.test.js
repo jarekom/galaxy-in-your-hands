@@ -3,12 +3,16 @@ import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
 import { createPlanets } from '../planets.js'
 import { buildCatalogue } from '../catalog.js'
-import { conic, conicPosition, escapeDays, periodDays, solarMu, stateAt } from '../orbits.js'
+import { boundState, conic, conicPosition, escapeDays, periodDays, solarMu, stateAt } from '../orbits.js'
 import { available } from '../session.js'
 import { destinations, findDestinations } from '../destinations.js'
 import { prepareWorlds } from '../planet-data.js'
 import {
   canPass,
+  canGrow,
+  increaseMass,
+  tidalStage,
+  passDuration,
   changedPosition,
   damageBand,
   eventTime,
@@ -146,6 +150,80 @@ test('retired targets disappear from normal search and suggestions even after le
   assert.equal(findDestinations(entries, 'Sol', '', time)[0].star, host)
 })
 
+test('doubling the central mass preserves instantaneous position and velocity and contracts each orbit', () => {
+  const original = structuredClone(worlds)
+  const event = stellarEvent(sun, { worlds }, 'collapse', 0)
+  assert.equal(increaseMass(event, worlds, 3), false)
+  assert.ok(increaseMass(event, worlds, 10))
+  assert.equal(event.remnant, 2)
+  const before = event.worlds.map((r, i) => {
+    const expected = stateAt(worlds[i], 10)
+    same(changedPosition(event, r, 10), expected.position)
+    same(boundState(r.path, 0).velocity, expected.velocity)
+    assert.ok(r.path.a < worlds[i].elements.au)
+    assert.match(outcome(r, 10), /contracted/)
+    return boundState(r.path, 1.2 * r.rate)
+  })
+  assert.ok(increaseMass(event, worlds, 11.2))
+  assert.equal(event.remnant, 4)
+  for (const [i, r] of event.worlds.entries()) {
+    same(changedPosition(event, r, 11.2), before[i].position)
+    same(boundState(r.path, 0).velocity, before[i].velocity)
+  }
+  const record = event.worlds[2]
+  const initial = changedPosition(event, record, 12)
+  assert.ok(sendOnPass(event, earth, 12, 0.92))
+  same(changedPosition(event, record, 12), initial)
+  assert.equal(canGrow(event, 13), false)
+  assert.equal(canGrow(event, record.hit + 4), true)
+  assert.deepEqual(worlds, original)
+})
+
+test('mass growth alone can initiate stripping and excludes illustrative orbits', () => {
+  const [hot, unknown] = prepareWorlds(sun, [
+    { ...earth, name: 'Hot', au: 0.025, days: periodDays(0.025, 1) },
+    { name: 'Unknown' },
+  ])
+  const event = stellarEvent(sun, { worlds: [hot, unknown] }, 'collapse', 0)
+  const [r, unchanged] = event.worlds
+  const initial = structuredClone(unchanged)
+  for (let step = 0; step < 7 && r.pass == null; step++) {
+    const t = 10 + step * 0.1
+    const before = changedPosition(event, r, t) ?? stateAt(hot, t).position
+    assert.ok(increaseMass(event, [hot, unknown], t))
+    same(changedPosition(event, r, t), before)
+  }
+  assert.ok(r.pass > 0 && r.path.peri <= r.tidal)
+  assert.deepEqual(unchanged, initial)
+})
+
+test('tidal streams recur near periapsis and a dense core can outlive its envelope', () => {
+  for (const world of [earth, worlds[4], worlds[5]]) {
+    const event = stellarEvent(sun, { worlds }, 'collapse', 0)
+    assert.ok(sendOnPass(event, world, 10))
+    const r = event.worlds[world.index]
+    assert.equal(r.gas, world !== earth)
+    assert.equal(r.passes, 3)
+    let size = 1
+    for (let lap = 0; lap < 3; lap++) {
+      const t = r.closest + lap * passDuration * 2
+      const stage = tidalStage(r, t)
+      assert.equal(stage.lap, lap)
+      assert.ok(stage.shedding)
+      near(Math.hypot(...changedPosition(event, r, t)), r.path.peri)
+      if (lap < 2) {
+        const far = tidalStage(r, t + passDuration)
+        assert.ok(far.size < size && far.size > 0)
+        assert.equal(far.shedding, false)
+        size = far.size
+        assert.ok(available({ event }, world, t + passDuration))
+      }
+    }
+    assert.equal(tidalStage(r, r.hit - 2).core, 1)
+    assert.equal(available({ event }, world, r.hit + 1), world === worlds[5])
+  }
+})
+
 test('the pooled scene clears debris, stale tracks, damage and selection after an event', () => {
   const scene = createPlanets()
   const host = { mass: 1, mode: 'star', start: 0, fx: { object: { position: new Vector3() } } }
@@ -170,10 +248,15 @@ test('the pooled scene clears debris, stale tracks, damage and selection after a
   host.mode = 'collapse'
   host.event = stellarEvent(host, { worlds: [world] }, host.mode, 0)
   assert.ok(sendOnPass(host.event, world, 8))
-  draw(15.5)
-  assert.ok(planet.scale.x > planet.scale.y)
+  const { closest, hit } = host.event.worlds[0]
+  draw(closest - 0.5)
+  assert.ok(planet.material.uniforms.extension.value > 1)
   assert.equal(planet.material.uniforms.damage.value, 0)
-  draw(16.1)
+  draw(closest + 1)
+  assert.ok(planet.visible && planet.scale.y < world.radius)
+  draw(closest + 14)
+  assert.ok(planet.visible && planet.material.uniforms.core.value > 0.9)
+  draw(hit + 0.1)
   assert.equal(planet.visible, false)
   const fragments = scene.object.children.find((o) => o.isPoints)
   assert.ok(fragments.geometry.attributes.position.count <= 420)
@@ -181,13 +264,15 @@ test('the pooled scene clears debris, stale tracks, damage and selection after a
   fragments.geometry.addEventListener('dispose', () => {
     disposed = true
   })
-  draw(20)
+  draw(hit + 4)
   assert.ok(disposed)
   assert.equal(scene.object.children.length, 2)
   delete host.event
   host.mode = 'star'
-  draw(21)
+  draw(hit + 5)
   assert.ok(planet.visible && orbit.visible)
   assert.equal(planet.scale.x, world.radius)
   assert.equal(planet.material.uniforms.light.value, 1)
+  assert.equal(planet.material.uniforms.extension.value, 1)
+  assert.equal(planet.material.uniforms.core.value, 0)
 })

@@ -1,4 +1,4 @@
-import { elements } from './orbits.js'
+import { elements, periodDays } from './orbits.js'
 
 // JPL J2000 elements (Table 2a), sidereal years, mean km, 10^24 kg and signed spin days.
 const solar = [
@@ -11,8 +11,28 @@ const solar = [
   ['Uranus', 19.18797948, 0.0468574, 0.77298127, 84.016846, 25362, 86.8099, -0.71833, 'uranus'],
   ['Neptune', 30.06952752, 0.00895439, 1.7700552, 164.79132, 24622, 102.4092, 0.67125, 'neptune'],
 ]
+const perihelia = [
+  77.45771895, 131.76755713, 102.93005885, -23.91744784, 14.27495244, 92.86136063, 172.43404441, 46.68158724,
+]
+const nodes = [
+  48.33961819, 76.67261496, -5.11260389, 49.71320984, 100.29282654, 113.63998702, 73.96250215, 131.78635853,
+]
+const lunar = {
+  type: 'Moon',
+  style: 'rock',
+  color: 0xbcb7b0,
+  seed: 4.7,
+  ice: 0,
+  haze: 0,
+  earthMasses: 0.0123,
+  earthRadii: 0.2727,
+  size: 0.2727,
+  days: 27.32,
+  eccentricity: 0.055,
+  tilt: 0.0898,
+}
 export const solarWorlds = solar.map(
-  ([name, au, eccentricity, inclination, years, km, mass, spinDays, map]) => ({
+  ([name, au, eccentricity, inclination, years, km, mass, spinDays, map], i) => ({
     name,
     au,
     eccentricity,
@@ -25,6 +45,9 @@ export const solarWorlds = solar.map(
     map,
     rings: name === 'Saturn',
     tilt: (inclination * Math.PI) / 180,
+    node: (nodes[i] * Math.PI) / 180,
+    periAngle: ((perihelia[i] - nodes[i]) * Math.PI) / 180,
+    moon: name === 'Earth' ? lunar : null,
   }),
 )
 
@@ -81,7 +104,69 @@ export function randomStream(key) {
   }
 }
 
-function surface(world, host) {
+// For synchronous rotation and small eccentricity the tidal power per unit
+// area scales as R³ e² n⁵. Use a relative index with fixed dissipation.
+function tidalHeat(radius, eccentricity, days) {
+  return (radius / 0.286) ** 3 * (eccentricity / 0.004) ** 2 * (1.77 / days) ** 5
+}
+
+// Satellites are properties of their parent. Their physical orbit informs
+// heating while the display compresses distance and slows the motion.
+export function formMoon(world, hillRadii, impact = 0, fraction = 0) {
+  if (hillRadii <= 10) return null
+  const draw = randomStream('moon:' + world.id + ':' + world.earthMasses)
+  const distance = Math.min(0.38 * hillRadii, 4 + draw() * 12)
+  const days = periodDays(distance * world.earthRadii * 0.0000426, world.earthMasses / 332946)
+  const radius = Math.min(0.68, Math.cbrt(world.earthMasses * (impact ? 0.055 * fraction : 0.00015)))
+  const eccentricity = 0.001 + draw() ** 2 * (impact ? 0.035 : 0.016)
+  const heat = tidalHeat(radius, eccentricity, days)
+  const water = world.volatiles * (impact ? 0.65 + 0.3 * impact : 1)
+  const cold = world.temperature < 255 && water > 0.25
+  const ocean = water > 0.47 && radius > 0.24 && world.temperature >= 270 && world.temperature < 322
+  const molten = heat > 1.5 || world.temperature > 1300
+  let shell
+  if (cold) {
+    // Without sustained resurfacing an old frozen crust preserves impact basins.
+    const fractured = heat > 0.006
+    const jets = heat > 0.05
+    shell = {
+      type: jets ? 'icy moon with ice jets' : fractured ? 'ice-covered ocean moon' : 'icy moon',
+      style: fractured ? 'ice' : 'frost',
+      color: fractured ? 0xaccde3 : 0xcbd6df,
+      activity: jets ? 'ice' : null,
+    }
+  } else if (molten) {
+    shell = { type: 'volcanic moon with lava flows', style: 'basalt', color: 0x9f6543, activity: 'lava' }
+  } else if (ocean) {
+    shell = { type: 'ocean moon', style: 'ocean', color: 0x348dc7, activity: null }
+  } else {
+    shell = { type: 'rocky moon', style: 'rock', color: draw() < 0.5 ? 0xb6a18d : 0xa8acb5, activity: null }
+  }
+  return {
+    ...shell,
+    earthRadii: radius,
+    earthMasses: radius ** 3 * 0.62,
+    days,
+    eccentricity,
+    seed: draw() * 93,
+    haze: shell.style === 'ocean' ? 0.34 : 0.035,
+    ice: cold ? 1 : 0,
+    size: 0.18 + 0.12 * Math.min(1, radius / 0.45),
+  }
+}
+
+function volcanism(world, style) {
+  if (!world.simulated || (style !== 'terrain' && style !== 'ice')) return null
+  const tides = tidalHeat(world.earthRadii, world.elements.e, world.elements.days)
+  // Larger interiors retain heat longer. Impacts supply additional heat.
+  const warmth = 0.32 * Math.min(1.6, world.earthRadii) + (world.impact != null ? 0.4 : 0)
+  const heat = warmth + Math.min(1, tides) + 0.6 * randomStream('interior:' + world.id)()
+  if (style === 'ice') return world.volatiles > 0.27 && heat > 0.56 ? 'ice' : null
+  if (heat > 0.83 || world.temperature > 1250) return 'lava'
+  return heat > 0.51 && world.volatiles > 0.08 ? 'gas' : null
+}
+
+export function surface(world, host) {
   const draw = randomStream('surface:1:' + world.id)
   const { earthMasses, limits = {}, elements } = world
   const size = limits.earthRadii ? null : world.earthRadii
@@ -101,26 +186,57 @@ function surface(world, host) {
   const hot = temp > 850
   const cold = temp > 0 && temp < 235
   const gas = size > 3 || (density && density < 2 && size > 1.5)
-  const style = gas ? 'bands' : !size ? 'haze' : cold ? 'ice' : 'terrain'
+  // A volatile budget is part of the simulated disk. Never infer surface
+  // water or life from an archive radius and equilibrium temperature.
+  const water = world.simulated && temp >= 235 && temp <= 335 ? world.volatiles : 0
+  const style = gas
+    ? 'bands'
+    : !size
+      ? 'haze'
+      : cold
+        ? 'ice'
+        : water > 0.72
+          ? 'ocean'
+          : water > 0.26
+            ? 'continents'
+            : 'terrain'
+  const green = style === 'continents' && temp < 310 && draw() < 0.5
+  const type = {
+    bands: size >= 6 ? 'Gas giant' : 'Gas-rich planet',
+    haze: 'Hazy planet',
+    ice: 'Cold rocky planet',
+    ocean: 'Ocean planet',
+    continents: green
+      ? 'Earth-like planet with simulated vegetation'
+      : 'Earth-like planet with barren continents',
+    terrain: hot ? 'Hot rocky planet' : 'Arid rocky planet',
+  }[style]
   const palette = hot
     ? [0xf2ac67, 0xc55c42, 0xffce89]
     : cold
-      ? [0x6597bd, 0x98ccca, 0x96a2d5]
+      ? temp < 155
+        ? [0x6597bd, 0x8fbccc, 0x96a2d5]
+        : [0x929ba4, 0xb1bbc5, 0x97989d]
       : gas
         ? [0xc98e67, 0x799bbd, 0xd0a37a]
-        : [0xb57956, 0x798e95, 0xbd9b71, 0x9b786c]
+        : [0xc77b51, 0xb96547, 0xbd9b71, 0xaf725b]
   return {
     style,
+    type,
+    activity: volcanism(world, style),
+    green,
     density,
     color: palette[Math.floor(draw() * palette.length)],
     seed: draw() * 93,
     haze: (gas || !size ? 0.65 : 0.18) + draw() * 0.3,
-    ice: cold ? 0.65 + draw() * 0.35 : hot || !temp ? 0 : draw() * 0.3,
+    ice: cold ? 0.65 + draw() * 0.35 : temp && temp < 350 ? 0.38 : 0,
   }
 }
 
+export const displayRadius = (radii) => 0.054 + 0.032 * Math.sqrt(Math.min(14, radii || 1))
+
 export function prepareWorlds(host, records) {
-  return records
+  const worlds = records
     .map((record) => ({
       ...record,
       id: host.id + ':planet:' + record.name,
@@ -130,16 +246,39 @@ export function prepareWorlds(host, records) {
     .sort((a, b) => (a.elements.au ?? Infinity) - (b.elements.au ?? Infinity))
     .map((world, index) => {
       const draw = randomStream('motion:1:' + world.id)
+      const appearance = surface(world, host)
+      // A giant can also form a satellite from its own disk of material.
+      if (world.simulated && appearance.style === 'bands' && randomStream('satellite:' + world.id)() < 0.6) {
+        const hill = world.au * Math.cbrt(world.earthMasses / (3 * host.mass * 332946))
+        world.moon = formMoon(world, hill / (world.earthRadii * 0.0000426))
+      }
       return {
         ...world,
         index,
-        surface: surface(world, host),
+        surface: appearance,
         phase: world.map ? -0.43 - index * 2.4 : draw() * Math.PI * 2,
         tilt: world.tilt ?? (draw() - 0.5) * 0.08,
+        node: world.node ?? randomStream('node:' + world.id)() * 2 * Math.PI,
+        periAngle: world.periAngle ?? randomStream('apsis:' + world.id)() * 2 * Math.PI,
         illustrativeDays: 10 + 70 * draw(),
         illustrativeSpin: 0.6 + draw() * 3,
-        radius: 0.054 + 0.032 * Math.sqrt(Math.min(14, world.earthRadii || 1)),
-        orbit: 0.79 + (records.length === 1 ? 0.87 : (2.24 * index) / (records.length - 1)),
+        radius: displayRadius(world.earthRadii),
+        orbit: world.orbit ?? 1.66,
       }
     })
+  // Reserve room for the enlarged globes, then apportion the rest by log distance.
+  if (worlds.length > 1 && !records[0].orbit) {
+    let span = 0
+    const offsets = worlds.map(({ elements }, i) => {
+      if (i) {
+        const ratio = elements.au / worlds[i - 1].elements.au
+        span += 0.26 + Math.min(1.6, Math.log(ratio || 2)) * 0.28
+      }
+      return span
+    })
+    worlds.forEach((world, i) => {
+      world.orbit = 0.79 + (2.24 * offsets[i]) / span
+    })
+  }
+  return worlds
 }

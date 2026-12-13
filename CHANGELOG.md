@@ -1,5 +1,13 @@
 # Genesis Star Atlas
 
+## Unreleased
+
+- Change orbital speed in Star details and watch stars, planets and moons move around their shared centre of mass.
+- Select a planet to see its size, spin, orbital measurements and any recent impact. New stars show their type and temperature from the start.
+- Watch planets grow in tilted orbits. A close-up shows impacts, debris and craters as worlds merge or separate on new paths.
+- Explore volcanic and icy moons, increase a black hole’s mass and follow material stripped from planets on close passes.
+- Removed the noise layer and wavering tones from the music for a clearer soundtrack.
+
 ## 1.1.0 — Gesture navigation, planetary systems and stellar experiments
 
 - Zoom from a galaxy into a star system, then on to a planet. Zoom back out along the same path and stop anywhere in between.

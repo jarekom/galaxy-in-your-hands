@@ -39,15 +39,13 @@ export function phrase(id, index, play) {
     const hz = 440 * 2 ** ((pitch - 69) / 12)
     play(offset * beat, hz * bend, hz, volume, attack * beat, release * beat, pan, type)
   }
-  // Two slightly displaced string registers and a moving band of air.
+  // Layer tuned instruments without noise or slow detuning beats.
   const swell = id === 'light' ? 3.8 : 2.2
   notes.forEach((pitch, i) => {
     const level = (i ? 0.038 / Math.sqrt(i) : 0.065) * (id === 'orbit' && i ? 0.55 : 1)
     note(pitch, i * 0.08, level, i ? swell : 0.9, 13, -0.34, 'strings')
-    note(pitch + 0.065, i * 0.12, level * 0.8, swell + 0.5, 12, 0.34, 'triangle', 0.995)
+    note(pitch, i * 0.12, level * 0.8, swell + 0.5, 12, 0.34, 'sine')
   })
-  if ((bar + pass) % 3 === 0)
-    play(0, 150, 2400, 0.085, beat * 4, beat * 7, bar % 2 ? -0.55 : 0.55, 'wind')
 
   if (id === 'drift') {
     const pattern = [[2, 4], [3, 2, 4], [4, 3, 1], [3, 1]][pass]
@@ -74,7 +72,7 @@ export function phrase(id, index, play) {
     const melody = bar === 7 ? [74, 72] : motif.map(i => notes[i] + 12)
     if (answer && bar !== 7) melody.reverse()
     melody.forEach((pitch, i) =>
-      note(pitch, [0, 2.5, 4][i] + (answer ? 1 : 0), 0.047, 0.58, 6, 0.17, 'sine', 0.986))
+      note(pitch, [0, 2.5, 4][i] + (answer ? 1 : 0), 0.047, 0.58, 6, 0.17, 'sine'))
   }
   return beats * beat
 }

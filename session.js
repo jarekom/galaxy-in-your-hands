@@ -1,9 +1,11 @@
 import { birthModel, formationAt, maturity, readyAt } from './formation.js'
 import { stellarEvent } from './stellar-events.js'
 import { resolveSystem } from './systems.js'
+import { advanceSystem } from './accretion.js'
 export { orbitalPhase } from './orbits.js'
 
 export function available(star, world, time) {
+  if (world.lost || star.system?.worlds[world.index]?.lost) return false
   if (star.mode === 'birth') return time >= star.start + readyAt(world.index)
   if (!star.event) return true
   const record = star.event.worlds[world.index]
@@ -28,7 +30,8 @@ export function createSession(seed = Math.random()) {
   let request = null,
     pending = null
   let births = 0
-  const forming = new Set()
+  const families = new Set()
+  const evolving = new Set()
   const matches = (command, star) => canTransform(star) && command.targetId === star.id
   function cancel() {
     request = pending = null
@@ -59,6 +62,7 @@ export function createSession(seed = Math.random()) {
       if (time < pending.at || !framed) return
       system ??= resolveSystem(star)
       star.event = stellarEvent(star, system, pending.mode, time)
+      evolving.delete(star)
       star.mode = pending.mode
       star.start = time
       pending = null
@@ -73,18 +77,25 @@ export function createSession(seed = Math.random()) {
         mode: 'birth',
         start: time + 1,
         name: 'Genesis ' + String(number).padStart(2, '0'),
-        ...birthModel(seed + ':' + number),
+        ...birthModel(seed + ':' + number, families),
       }
-      forming.add(star)
+      evolving.add(star)
       return star
     },
     skipBirth(star, time) {
-      if (forming.has(star)) star.start = time - maturity
+      if (star.mode === 'birth' && evolving.has(star)) star.start = time - maturity
     },
     // Consume sound cues off screen too, so returning never replays ignition.
-    advanceBirths(time, onMature, onCue) {
-      for (const star of forming) {
+    advanceBirths(time, onMature, onCue, onChange) {
+      for (const star of evolving) {
         if (time < star.start) continue
+        if (star.system) {
+          const nursery = star.system.nursery
+          const changes = nursery.changes
+          advanceSystem(star.system, star.start, time)
+          if (changes !== nursery.changes) onChange?.(star, nursery.message)
+        }
+        if (star.mode === 'star') continue
         const stage = formationAt(time - star.start)
         if (star.lastStage !== stage.start) {
           star.lastStage = stage.start
@@ -92,7 +103,7 @@ export function createSession(seed = Math.random()) {
         }
         if (!stage.mature) continue
         star.mode = 'star'
-        forming.delete(star)
+        if (!star.system) evolving.delete(star)
         onMature(star)
       }
     },

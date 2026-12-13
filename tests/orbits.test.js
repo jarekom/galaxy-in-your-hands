@@ -25,8 +25,9 @@ test('eccentric motion is fastest at periapsis and velocity is in AU per day', (
   assert.ok(norm(peri.velocity) > norm(apo.velocity))
   near(norm(peri.position), mercury.au * (1 - mercury.eccentricity))
   near(norm(peri.position) * norm(peri.velocity), norm(apo.position) * norm(apo.velocity))
-  const later = stateAt(mercury, 0.001)
-  near((later.position[1] - peri.position[1]) / 0.0001, peri.velocity[1])
+  const later = stateAt(mercury, 0.001),
+    earlier = stateAt(mercury, -0.001)
+  for (let i = 0; i < 3; i++) near((later.position[i] - earlier.position[i]) / 0.0002, peri.velocity[i])
   for (const m of [0, 0.0001, -0.1, 1, 4, 6.28]) {
     const E = eccentricAnomaly(m, 0.999999)
     near(E - 0.999999 * Math.sin(E), m)

@@ -12,12 +12,14 @@ test('three distinct multi-minute cycles vary and return to their opening', () =
       const events = []
       const seconds = phrase(id, i, (...args) => events.push(args))
       if (i < 32) duration += seconds
-      for (const [delay, from, to, peak, attack, decay, pan] of events) {
+      for (const [delay, from, to, peak, attack, decay, pan, type] of events) {
         // Orbit's last dotted-eighth echo crosses the next downbeat.
         const tail = id === 'orbit' ? 0.25 * 60 / scores[id].bpm : 0
         assert.ok(delay >= 0 && delay <= seconds + tail + 1e-9)
         assert.ok(from > 0 && to > 0 && peak > 0 && peak < 0.1)
         assert.ok(attack > 0 && decay > 0 && Math.abs(pan) <= 1)
+        assert.notEqual(type, 'wind')
+        assert.equal(from, to)
       }
       parts.push(events)
     }
