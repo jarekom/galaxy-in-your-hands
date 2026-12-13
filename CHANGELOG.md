@@ -4,6 +4,7 @@
 
 - Watch a new star flare and planets grow as they sweep through a spinning disk. Follow close encounters, impacts and changes in orbit.
 - Select a simulated planet to see what kind of world formed there.
+- Explore cratered, icy, ocean and volcanic moons alongside their planets. Look for glowing lava, drifting gas and jets of ice in close-up views.
 - Increase a black hole’s mass and watch planets respond. Follow gas and rock as they peel away on close passes.
 
 ## 1.1.0 — Gesture navigation, planetary systems and stellar experiments

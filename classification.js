@@ -72,8 +72,10 @@ function planetFact(star, world, name) {
   const { elements, limits = {}, days, au } = world
   if (world.simulated && world.surface) {
     const features = [world.surface.type]
+    const activity = { lava: 'lava flows', gas: 'volcanic gas vents', ice: 'ice volcanoes' }
+    if (world.surface.activity) features.push(activity[world.surface.activity])
     if (world.rings) features.push('debris rings')
-    if (world.moon) features.push('one moon')
+    if (world.moon) features.push(world.moon.type)
     return features.join(' · ') + '  ·  ' + world.temperature + ' K at formation · ' +
       (world.escaping ? 'Escaping' : rounded(au) + ' AU · ' + rounded(days) + ' days') + ' · Simulated'
   }

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { createPlumes, geology } from './geology.js'
 import { eccentricAnomaly, orbitalPhase, spinAngle } from './orbits.js'
 import { changedPosition, eventTime, tidalStage } from './stellar-events.js'
 import { accretedSize, diskTilt, formationAt } from './formation.js'
@@ -6,8 +7,9 @@ import { available } from './session.js'
 import { createDisk, createFragments, createShock, createStream, disposeEffect } from './debris.js'
 
 const globe = new T.SphereGeometry(1, 96, 64)
-const satellite = new T.SphereGeometry(0.21, 24, 16)
-const moonRock = new T.MeshBasicMaterial({ color: 0xb6b1a9 })
+const satellite = new T.SphereGeometry(1, 64, 40)
+const terrainCodes = { ice: 1, ocean: 2, continents: 3, rock: 4, basalt: 5, frost: 6 }
+const ventCodes = { lava: 1, gas: 2, ice: 3 }
 const loader = new T.TextureLoader()
 const textures = new Map()
 function surfaceMap(name) {
@@ -68,6 +70,8 @@ function atmosphere(detail) {
       bands: { value: false },
       veil: { value: false },
       terrain: { value: 0 },
+      activity: { value: 0 },
+      clock: { value: 0 },
       green: { value: false },
       seed: { value: 0 },
       ice: { value: 0 },
@@ -114,6 +118,7 @@ function atmosphere(detail) {
         else v+=.095;
         return v;
       }
+      ${geology}
       vec3 illustrate(vec3 p,vec3 n) {
         vec3 q=p*1.65+seed;
         float broad=layers(q);
@@ -126,7 +131,9 @@ function atmosphere(detail) {
         float relief=layers(q*7.+broad*4.);
         float frost=smoothstep(.89,.97,abs(p.y)+.14*(relief-.5))*step(.1,ice);
         vec3 snow=vec3(.83,.91,.99)*(.86+.22*relief);
-        if(terrain==1) return mix(tint*(.77+.28*broad+.16*relief),snow,.6*frost);
+        if(terrain==1) return glacier(p,tint,relief);
+        if(terrain==6) return mix(glacier(p,tint,relief),crust(p,tint,broad,relief,false),.72);
+        if(terrain>=4) return crust(p,tint,broad,relief,terrain==5);
         float warp=layers(q*2.3+relief*.4);
         float ridges=1.-smoothstep(.0,.07,abs(warp-.5));
         if(terrain>=2){
@@ -171,7 +178,7 @@ function atmosphere(detail) {
           float molten = 1.-smoothstep(.0,.055,abs(scar-.5));
           rgb = mix(rgb,rgb*.52+vec3(1.,.21,.04)*molten,damage);
         }
-        gl_FragColor=vec4(rgb,1.);
+        gl_FragColor=vec4(eruptions(normalize(surface),rgb),1.);
       }`,
   })
 }
@@ -185,6 +192,32 @@ export function createPlanets(detail = true, reduced = false) {
     normal = new T.Vector3()
   const basis = new T.Matrix4()
   const inverse = new T.Quaternion()
+  const plumes = new WeakMap()
+  function paint(mesh, surface, time, selected, active) {
+    const u = mesh.material.uniforms
+    u.inspecting.value = !!selected
+    u.tint.value.setHex(surface.color).convertLinearToSRGB()
+    u.bands.value = surface.style === 'bands'
+    u.veil.value = surface.style === 'haze'
+    u.terrain.value = terrainCodes[surface.style] ?? 0
+    u.green.value = !!surface.green
+    u.seed.value = surface.seed
+    u.ice.value = surface.ice
+    u.haze.value = surface.haze * (1 - u.damage.value)
+    u.clock.value = reduced ? 0 : time
+    u.activity.value = active ? (ventCodes[surface.activity] ?? 0) : 0
+    const erupting = !!u.activity.value && !!selected && !reduced
+    let plume = plumes.get(mesh)
+    if (erupting && !plume) {
+      plume = createPlumes(u, detail)
+      plumes.set(mesh, plume)
+      mesh.add(plume)
+    }
+    if (plume) {
+      plume.visible = erupting
+      plume.renderOrder = mesh.renderOrder + 2
+    }
+  }
   function effect(key, create) {
     if (!effects.has(key)) {
       const item = create()
@@ -227,7 +260,7 @@ export function createPlanets(detail = true, reduced = false) {
       const ring = new T.Mesh(band, rings)
       ring.rotation.x = 1.15
       planet.add(ring)
-      const moon = new T.Mesh(satellite, moonRock)
+      const moon = new T.Mesh(satellite, atmosphere(detail))
       planet.add(moon)
       object.add(orbit, planet)
       bodies.push({ planet, orbit, ring, moon })
@@ -320,14 +353,7 @@ export function createPlanets(detail = true, reduced = false) {
       ring.visible = !!spec.rings && !loss && !stretch
       ring.scale.setScalar(settling ? T.MathUtils.smoothstep(since, 0.4, 3.5) : 1)
       ring.rotation.set(Math.PI / 2, 0, 0)
-      moon.visible = !!spec.moon && !loss && !stretch
-      if (moon.visible) {
-        const angle = 1.4 * time - spinAngle(spec, time)
-        moon.position.set(2.85 * Math.cos(angle), 0, 2.85 * Math.sin(angle))
-        moon.scale.setScalar(settling ? T.MathUtils.smoothstep(since, 1.5, 5) : 1)
-      }
-      const { lightDir, tint, bands, veil, seed, ice, haze, globeMap, mapped, light, heat, damage } =
-        planet.material.uniforms
+      const { lightDir, haze, globeMap, mapped, light, heat, damage } = planet.material.uniforms
       const dim = selected ? 0.68 : 0.52
       light.value =
         event?.mode === 'collapse'
@@ -348,14 +374,8 @@ export function createPlanets(detail = true, reduced = false) {
           : 0
       planet.material.uniforms.core.value = Math.max(pass?.core ?? 0, record?.exposed ?? 0)
       globeMap.value = surfaceMap(spec.map)
-      planet.material.uniforms.inspecting.value = !!selected
       mapped.value = !!spec.map
       lightDir.value.copy(planet.position).applyQuaternion(object.quaternion).normalize().negate()
-      tint.value.setHex(surface.color).convertLinearToSRGB()
-      bands.value = surface.style === 'bands'
-      veil.value = surface.style === 'haze'
-      planet.material.uniforms.terrain.value = { ice: 1, ocean: 2, continents: 3 }[surface.style] ?? 0
-      planet.material.uniforms.green.value = surface.green
       if (settling && since < 3.5) {
         const debris = effect('impact' + i, () => createFragments(detail))
         debris.update(since)
@@ -363,13 +383,29 @@ export function createPlanets(detail = true, reduced = false) {
         debris.object.scale.setScalar(radius)
         heat.value += 2 * Math.exp(-since * 1.3)
       }
-      seed.value = surface.seed
-      ice.value = surface.ice
-      haze.value = (spec.map ? 0.45 : surface.haze) * (1 - damage.value)
       orbit.renderOrder = 27
       // Keep the demonstration visible against the magnified, transparent disk.
       planet.renderOrder = !pass && lightDir.value.z > 0 ? 28 : 32
       ring.renderOrder = planet.renderOrder + 1
+      paint(planet, surface, time, selected, !loss && !stretch && size > 0.9)
+      if (spec.map) haze.value = 0.45 * (1 - damage.value)
+
+      const companion = spec.moon
+      moon.visible = !!companion && !loss && !stretch && size > 0.7
+      if (moon.visible) {
+        const speed = 0.76 / Math.sqrt(1 + companion.days)
+        const anomaly = companion.seed + time * speed
+        const angle = anomaly + planet.rotation.y
+        const distance = (spec.rings ? 2.85 : 2.18) * (1 - companion.eccentricity * Math.cos(anomaly))
+        moon.position.set(distance * Math.cos(angle), 0, distance * Math.sin(angle))
+        moon.rotation.y = -angle
+        const reveal = settling ? T.MathUtils.smoothstep(since, 1.5, 5) : T.MathUtils.smoothstep(size, 0.7, 1)
+        moon.scale.setScalar(companion.size * reveal)
+        moon.renderOrder = planet.renderOrder
+        moon.material.uniforms.lightDir.value.copy(lightDir.value)
+        moon.material.uniforms.light.value = light.value
+        paint(moon, companion, time, selected, reveal > 0.9)
+      }
     })
     if (disk) disk.update(age, bodies)
     release(false)

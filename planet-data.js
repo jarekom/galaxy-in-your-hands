@@ -1,4 +1,4 @@
-import { elements } from './orbits.js'
+import { elements, periodDays } from './orbits.js'
 
 // JPL J2000 elements (Table 2a), sidereal years, mean km, 10^24 kg and signed spin days.
 const solar = [
@@ -81,6 +81,66 @@ export function randomStream(key) {
   }
 }
 
+// For synchronous rotation and small eccentricity the tidal power per unit
+// area scales as R³ e² n⁵. Use a relative index with fixed dissipation.
+function tidalHeat(radius, eccentricity, days) {
+  return (radius / 0.286) ** 3 * (eccentricity / 0.004) ** 2 * (1.77 / days) ** 5
+}
+
+// Satellites are properties of their parent. Their physical orbit informs
+// heating while the display compresses distance and slows the motion.
+export function formMoon(world, hillRadii, impact = 0, fraction = 0) {
+  if (hillRadii <= 10) return null
+  const draw = randomStream('moon:' + world.id + ':' + world.earthMasses)
+  const distance = Math.min(0.38 * hillRadii, 4 + draw() * 12)
+  const days = periodDays(distance * world.earthRadii * 0.0000426, world.earthMasses / 332946)
+  const radius = Math.min(0.68, Math.cbrt(world.earthMasses * (impact ? 0.055 * fraction : 0.00015)))
+  const eccentricity = 0.001 + draw() ** 2 * (impact ? 0.035 : 0.016)
+  const heat = tidalHeat(radius, eccentricity, days)
+  const water = world.volatiles * (impact ? 0.65 + 0.3 * impact : 1)
+  const cold = world.temperature < 255 && water > 0.25
+  const ocean = water > 0.47 && radius > 0.24 && world.temperature >= 270 && world.temperature < 322
+  const molten = heat > 1.5 || world.temperature > 1300
+  let shell
+  if (cold) {
+    // Without sustained resurfacing an old frozen crust preserves impact basins.
+    const fractured = heat > 0.006
+    const jets = heat > 0.05
+    shell = {
+      type: jets ? 'icy moon with ice jets' : fractured ? 'ice-covered ocean moon' : 'icy moon',
+      style: fractured ? 'ice' : 'frost',
+      color: fractured ? 0xaccde3 : 0xcbd6df,
+      activity: jets ? 'ice' : null,
+    }
+  } else if (molten) {
+    shell = { type: 'volcanic moon with lava flows', style: 'basalt', color: 0x9f6543, activity: 'lava' }
+  } else if (ocean) {
+    shell = { type: 'ocean moon', style: 'ocean', color: 0x348dc7, activity: null }
+  } else {
+    shell = { type: 'rocky moon', style: 'rock', color: draw() < 0.5 ? 0xb6a18d : 0xa8acb5, activity: null }
+  }
+  return {
+    ...shell,
+    days,
+    eccentricity,
+    seed: draw() * 93,
+    haze: shell.style === 'ocean' ? 0.34 : 0.035,
+    ice: cold ? 1 : 0,
+    size: 0.18 + 0.12 * Math.min(1, radius / 0.45),
+  }
+}
+
+function volcanism(world, style) {
+  if (!world.simulated || (style !== 'terrain' && style !== 'ice')) return null
+  const tides = tidalHeat(world.earthRadii, world.elements.e, world.elements.days)
+  // Larger interiors retain heat longer. Impacts supply additional heat.
+  const warmth = 0.32 * Math.min(1.6, world.earthRadii) + (world.impact != null ? 0.4 : 0)
+  const heat = warmth + Math.min(1, tides) + 0.6 * randomStream('interior:' + world.id)()
+  if (style === 'ice') return world.volatiles > 0.27 && heat > 0.56 ? 'ice' : null
+  if (heat > 0.83 || world.temperature > 1250) return 'lava'
+  return heat > 0.51 && world.volatiles > 0.08 ? 'gas' : null
+}
+
 export function surface(world, host) {
   const draw = randomStream('surface:1:' + world.id)
   const { earthMasses, limits = {}, elements } = world
@@ -138,6 +198,7 @@ export function surface(world, host) {
   return {
     style,
     type,
+    activity: volcanism(world, style),
     green,
     density,
     color: palette[Math.floor(draw() * palette.length)],
@@ -160,10 +221,16 @@ export function prepareWorlds(host, records) {
     .sort((a, b) => (a.elements.au ?? Infinity) - (b.elements.au ?? Infinity))
     .map((world, index) => {
       const draw = randomStream('motion:1:' + world.id)
+      const appearance = surface(world, host)
+      // A giant can also form a satellite from its own disk of material.
+      if (world.simulated && appearance.style === 'bands' && randomStream('satellite:' + world.id)() < 0.6) {
+        const hill = world.au * Math.cbrt(world.earthMasses / (3 * host.mass * 332946))
+        world.moon = formMoon(world, hill / (world.earthRadii * 0.0000426))
+      }
       return {
         ...world,
         index,
-        surface: surface(world, host),
+        surface: appearance,
         phase: world.map ? -0.43 - index * 2.4 : draw() * Math.PI * 2,
         tilt: world.tilt ?? (draw() - 0.5) * 0.08,
         illustrativeDays: 10 + 70 * draw(),

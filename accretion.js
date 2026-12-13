@@ -1,5 +1,5 @@
 import { conic, periodDays, solarMu, stateAt } from './orbits.js'
-import { displayRadius, surface } from './planet-data.js'
+import { displayRadius, formMoon, surface } from './planet-data.js'
 import { accretedSize, maturity } from './formation.js'
 
 const earthsPerSun = 332946
@@ -79,14 +79,17 @@ function merge(system, a, b, age) {
     survivor.earthMasses = a.budget * earthsPerSun
     survivor.earthRadii = Math.cbrt(survivor.earthRadii ** 3 + lost.earthRadii ** 3)
     survivor.radius = displayRadius(survivor.earthRadii)
-    survivor.surface = surface(survivor, host)
     survivor.impact = age
+    survivor.volatiles += (lost.volatiles - survivor.volatiles) * f
+    survivor.surface = surface(survivor, host)
     // A grazing impact leaves more angular momentum in orbit. Rings and
     // a possible satellite represent the bound fraction of the ejecta.
     survivor.rings ||= impact > 0.25
     const hill =
       Math.hypot(a.x - nursery.bodies[0].x, a.y - nursery.bodies[0].y) * Math.cbrt(a.mass / (3 * host.mass))
-    survivor.moon ||= impact > 0.48 && hill > 10 * survivor.earthRadii * 0.0000426
+    if (impact > 0.48 && !survivor.moon) {
+      survivor.moon = formMoon(survivor, hill / (survivor.earthRadii * 0.0000426), impact, f)
+    }
   }
   nursery.bodies.splice(nursery.bodies.indexOf(b), 1)
   nursery.lastEncounter = age

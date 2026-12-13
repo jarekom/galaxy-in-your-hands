@@ -7,6 +7,7 @@ import { stateAt, solarMu } from '../orbits.js'
 import { formationAt, accretedSize, readyAt } from '../formation.js'
 import { destinations, discover, findDestinations } from '../destinations.js'
 import { createPlanets } from '../planets.js'
+import { formMoon } from '../planet-data.js'
 import { objectFact } from '../classification.js'
 import { stellarEvent, outcome } from '../stellar-events.js'
 
@@ -72,7 +73,65 @@ test('a glancing impact after disk clearing conserves mass and momentum and reti
   const prior = event.worlds[lost.index]
   assert.ok(prior.previousLoss)
   assert.equal(outcome(prior, 82), lost.lost)
-  assert.match(objectFact(star, survivor), /debris rings · one moon/)
+  assert.ok(objectFact(star, survivor).includes('debris rings · ' + survivor.moon.type))
+})
+
+test('a satellite needs orbital space and its surface responds to water, temperature and tidal heating', () => {
+  const giant = { id: 5, earthMasses: 150, earthRadii: 9, temperature: 288, volatiles: 0.85 }
+  assert.equal(formMoon(giant, 8), null)
+  const warm = formMoon(giant, 100)
+  assert.equal(warm.type, 'ocean moon')
+  assert.deepEqual(formMoon(giant, 100), warm)
+  assert.equal(formMoon({ ...giant, volatiles: 0.05 }, 100).type, 'rocky moon')
+  const cold = { ...giant, temperature: 110 }
+  assert.equal(formMoon(cold, 100).type, 'ice-covered ocean moon')
+  const frozen = formMoon({ ...cold, id: 0 }, 100)
+  assert.equal(frozen.type, 'icy moon')
+  assert.notEqual(frozen.style, formMoon(cold, 100).style)
+  assert.equal(formMoon(cold, 11).activity, 'ice')
+  const close = formMoon(giant, 11)
+  assert.ok(close.days < warm.days)
+  assert.equal(close.activity, 'lava')
+})
+
+test('planet activity is described on the parent and limited to solid simulated surfaces', () => {
+  const labels = { lava: 'lava flows', ice: 'ice volcanoes', gas: 'volcanic gas vents' }
+  const seen = new Set()
+  for (let seed = 0; seed < 25; seed++) {
+    const { star, worlds } = create(seed)
+    for (const w of worlds) {
+      const { activity, style } = w.surface
+      if (!activity) continue
+      assert.equal(style, activity === 'ice' ? 'ice' : 'terrain')
+      assert.ok(objectFact(star, w).includes(labels[activity]))
+      seen.add(activity)
+    }
+  }
+  assert.deepEqual(seen, new Set(Object.keys(labels)))
+})
+
+test('moon lighting follows the planet and plume motion is confined to inspection', () => {
+  const { star, worlds, advance } = create(2)
+  advance(90)
+  const host = worlds.find((w) => w.impact && w.moon)
+  assert.equal(host.moon.activity, 'lava')
+  star.fx = { object: { position: new Vector3() } }
+  for (const reduced of [false, true]) {
+    const scene = createPlanets(false, reduced)
+    const draw = (selected) => scene.update(star, worlds, star.start + 90, { x: 0, y: 0 }, 1, selected)
+    draw(host)
+    const planet = scene.object.children.find((o) => o.isMesh && o.visible)
+    const moon = planet.children.find((o) => o.material.uniforms?.lightDir)
+    assert.ok(moon.visible)
+    assert.deepEqual(moon.material.uniforms.lightDir.value, planet.material.uniforms.lightDir.value)
+    assert.equal(
+      moon.children.some((o) => o.isPoints && o.visible),
+      !reduced,
+    )
+    draw(null)
+    assert.ok(!moon.children.some((o) => o.isPoints && o.visible))
+    scene.release()
+  }
 })
 
 test('skipping, revisiting, and irregular frame intervals converge to the same settled system', () => {

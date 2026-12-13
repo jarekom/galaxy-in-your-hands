@@ -72,6 +72,18 @@ https://science.nasa.gov/missions/webb/nasas-webb-findings-support-long-proposed
 
 The star and embryos interact by Newtonian gravity in the disk plane. A leapfrog integrator takes smaller steps during encounters. Early contact includes an envelope of loose material that dissipates with time. Mergers conserve mass and linear momentum. Rings and moons illustrate debris from oblique impacts. An outward-moving planet beyond the disk escapes if its orbital energy is positive. After a quiet interval, well separated orbits coast on fitted Kepler ellipses. This short simulation cannot establish long-term stability.
 
+Moons and volcanic activity
+A moon can form from impact debris or from a disk around a giant planet. It stays with its parent in the simulation and has no independent gravitational influence. Its size, orbit, supply of water and formation temperature guide its appearance. A simple estimate of tidal heating uses the moon’s size, orbital period and eccentricity. It assumes synchronous rotation and a fixed response to tidal flexing. The artwork distinguishes oceans beneath ice from speculative open water on warm moons.
+
+On simulated planets, size, impacts, tidal heating and available volatiles help determine where lava flows, gas escapes or icy material erupts. The vents, eruption rates and interior temperatures are illustrative.
+https://science.nasa.gov/moon/formation/
+https://science.nasa.gov/jupiter/jupiter-moons/io/facts/
+https://science.nasa.gov/jupiter/jupiter-moons/europa/europa-facts/
+https://science.nasa.gov/missions/cassini/frictional-heating-explains-plumes-on-enceladus/
+https://science.nasa.gov/dwarf-planets/ceres/facts/
+https://www.usgs.gov/faqs/how-do-volcanoes-erupt
+https://pmc.ncbi.nlm.nih.gov/articles/PMC11297086/
+
 Stellar experiments
 The black hole starts at the original stellar mass without a kick or drag. Double mass instantaneously adds central mass, up to 128 times the original, and refits each supported orbit from its current position and velocity. The apparent shadow size is compressed. Close pass changes one planet’s velocity to put it at the far end of a new ellipse. The tidal scale is the planet radius times the cube root of the remnant-to-planet mass ratio. Grazing and deep passes aim at 92% and 45% of that scale.
 
