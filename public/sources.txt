@@ -28,6 +28,16 @@ The Galactic coordinate conversion follows ESA Gaia's ICRS rotation and uses a s
 https://gea.esac.esa.int/archive/documentation/GDR4/Data_processing/chap_cu3ast/sec_cu3ast_intro/ssec_cu3ast_intro_tansforms.html
 https://docs.astropy.org/en/stable/api/astropy.coordinates.Galactocentric.html
 
+Pulsars
+The selected sample includes four NASA Exoplanet Archive hosts with PSR designations. The Crab Pulsar uses Galactic coordinates and a distance of about 2 kpc from Lewandowski et al. (2015). Vela uses rounded SIMBAD coordinates and a distance of 287 pc. The beams, winds, apparent brightness and animation speeds are illustrative.
+https://academic.oup.com/view-large/83071414
+https://simbad.cds.unistra.fr/simbad/sim-id?Ident=NAME+Vela+Pulsar
+https://academic.oup.com/view-large/91980689
+
+The Andromeda X-ray pulsar 3XMM J004301.4+413017 has a measured pulse period of about 1.2 seconds (Esposito et al. 2016). Its catalogue designation gives an approximate sky position. Its depth assumes the same disk model as the other Andromeda stars.
+https://academic.oup.com/mnrasl/article/457/1/L5/2589570
+https://www.esa.int/ESA_Multimedia/Images/2016/03/Andromeda_s_spinning_neutron_star
+
 Distant Galactic stars
 variables.json includes 3,158 classical Cepheids from Skowron et al. (2025), ApJS 278, 57, Table 1. Uses Galactic longitude and latitude, the averaged W1 distance and fundamentalized period. The sample is limited to within 17 kpc of the Galactic centre.
 https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=J/ApJS/278/57

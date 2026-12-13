@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs'
 import { buildCatalogue, galacticPoint, andromedaPoint, M31, MW } from '../catalog.js'
 import { destinations, findDestinations } from '../destinations.js'
 import { resolveSystem } from '../systems.js'
+import { canTransform } from '../session.js'
+import { objectFact, starLabel } from '../classification.js'
 
 const read = (name) => JSON.parse(readFileSync(new URL('../public/' + name + '.json', import.meta.url)))
 const galaxies = buildCatalogue(read('andromeda'), read('hyg'), read('hosts'), read('variables'))
@@ -39,6 +41,23 @@ test('type queries agree with the catalogue and galaxy filters', () => {
   assert.equal(lookup('supernova remnants'), undefined)
   assert.deepEqual(findDestinations(entries, 'black holes').map(e => e.star), galaxies.map(g => g.core))
   assert.equal(lookup('black hole', MW).star, galaxies[1].core)
+})
+
+test('pulsar searches find observed neutron stars and preserve archive planets', () => {
+  const pulsars = findDestinations(entries, 'pulsar')
+  assert.equal(pulsars.length, 7)
+  assert.deepEqual(findDestinations(entries, 'neutron stars'), pulsars)
+  assert.equal(findDestinations(entries, 'pulsars', MW).length, 6)
+  assert.equal(lookup('pulsar', M31).name, '3XMM J004301.4+413017')
+  assert.match(objectFact(lookup('pulsar', M31).star), /1.2 seconds/)
+  assert.equal(lookup('PSR B0531+21').name, 'Crab Pulsar')
+  assert.equal(lookup('J0835-4510').name, 'Vela Pulsar')
+  assert.equal(lookup('PSR B1257+12').star.planets.length, 3)
+  for (const {star, planet} of pulsars) {
+    assert.ok(!planet && !star.event && !canTransform(star))
+    assert.match(starLabel(star), /pulsar/i)
+    assert.equal(resolveSystem(star).simulated, false)
+  }
 })
 
 test('the atlas contains survey positions and unique labels within each galaxy', () => {

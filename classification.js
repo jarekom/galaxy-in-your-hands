@@ -40,6 +40,7 @@ const colors = {
 }
 export function appearance({ type, family, variability }) {
   const tint = colors[family] ?? '#ffe8bf'
+  if (type === 'Pulsar') return { tint: '#98dfff', size: 1, grain: 0, pulse: 0 }
   if (type === 'White dwarf')
     return { tint: '#dfedff', size: 0.56, grain: 0.2, pulse: variability ? 0.016 : 0 }
   if (type?.includes('supergiant') || type === 'Supergiant')
@@ -118,6 +119,12 @@ export function objectFact(star, world, simulatedCount = 0) {
     )
   if (star.mode === 'birth') return 'Gas is gathering into a new star.  Simulation'
   const count = star.planets?.length
+  if (star.classification?.type === 'Pulsar') {
+    const detail = star.spinSeconds ? 'X-ray pulses every ' + star.spinSeconds + ' seconds' :
+      '≈ ' + rounded(star.pc * 3.26156) + ' light-years away'
+    return ['Rotating neutron star', detail, count && count + (count === 1 ? ' planet' : ' planets'),
+      star.source, 'Illustrative beams'].filter(Boolean).join(' · ')
+  }
   let fact = ''
   if (count) fact = subject + ' hosts ' + count + (count === 1 ? ' known planet.' : ' known planets.')
   else if (star.period) fact = subject + ' pulsates every ' + Number(star.period.toPrecision(4)) + ' days.'

@@ -232,7 +232,64 @@ test('steering then holding a fist stops without arming a stellar event', () => 
   }
 })
 
-test('only the requested pose can confirm, loss cancels and two Vs still create a star', () => {
+function systemReplay(step = 50) {
+  let now = 0
+  const actions = []
+  const ui = { star: { name: 'Sun' }, stops: 0 }
+  const process = gestures(e => {
+    if (e.type !== 'status') actions.push(e.type)
+  }, () => ui.busy, { eventStar: () => ui.star, stop: () => ui.stops++ })
+  function send(pose, duration, x = .4) {
+    const points = Array.isArray(pose) ? pose : pose ? [hand(x, pose)] : []
+    for (let i = 0; i < duration; i += step) process(points, 1, now += step)
+  }
+  return { send, actions, ui }
+}
+
+test('a long fist only stops, two closures within three seconds collapse the focused star once', () => {
+  for (const step of [33, 50, 100]) {
+    const { send, actions, ui } = systemReplay(step)
+    send('fist', 5000)
+    assert.equal(ui.stops, 1)
+    assert.deepEqual(actions, [])
+    send('open', 350)
+    send('fist', 650)
+    send('open', 1900)
+    assert.deepEqual(actions, [])
+    send('fist', 4000)
+    assert.deepEqual(actions, ['collapse'])
+  }
+})
+
+test('interruptions and steering discard a first fist', () => {
+  for (const interrupt of ['timeout', 'move', 'loss', 'star', 'busy', 'flicker', 'pair', 'pan']) {
+    const { send, actions, ui } = systemReplay()
+    send('fist', 300)
+    send('open', interrupt === 'flicker' ? 50 : 300)
+    if (interrupt === 'timeout') send('open', 3100)
+    if (interrupt === 'move') send('open', 200, .45)
+    if (interrupt === 'loss') send(null, 50)
+    if (interrupt === 'star') ui.star = { name: 'Sirius' }
+    if (interrupt === 'busy') { ui.busy = 'Travelling'; send('open', 50); ui.busy = '' }
+    if (interrupt === 'pair') { send(pair(.4), 200); send('open', 600) }
+    if (interrupt === 'pan') send('grab', 300)
+    send('fist', 2000)
+    assert.ok(!actions.includes('collapse'), interrupt)
+  }
+})
+
+test('one steady V starts a supernova directly and cannot span a focus change', () => {
+  const { send, actions, ui } = systemReplay()
+  send('v', 700)
+  ui.star = { name: 'Sirius' }
+  send('v', 1600)
+  assert.deepEqual(actions, [])
+  send('open', 300)
+  send('v', 3000)
+  assert.deepEqual(actions, ['nova'])
+})
+
+test('only the requested gesture can confirm, loss cancels and two Vs still create a star', () => {
   let request, time = 0
   const actions = []
   const process = gestures(e => {
@@ -248,6 +305,8 @@ test('only the requested pose can confirm, loss cancels and two Vs still create 
   assert.deepEqual(actions, [])
   request = {mode:'collapse'}
   send([hand(.32,'v')], 30)
+  send([hand(.32,'fist')], 8)
+  send([hand(.32,'open')], 8)
   send([hand(.32,'fist')], 40)
   request = {mode:'nova'}
   send([hand(.32,'v')], 36)

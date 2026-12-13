@@ -175,9 +175,31 @@ export function milkyWayStars(hyg, hosts, variables = []) {
 }
 
 export function buildCatalogue(andromeda, hyg, hosts, variables) {
-  return [andromedaStars(andromeda), milkyWayStars(hyg, hosts, variables)].map((stars, i) => {
+  const m31Stars = andromedaStars(andromeda)
+  const mwStars = milkyWayStars(hyg, hosts, variables)
+  // Approximate J2000 sightline from the XMM designation, projected like the other M31 targets.
+  m31Stars.push({
+    id: M31 + ':3xmm:J004301.4+413017', name: '3XMM J004301.4+413017',
+    aliases: ['3X J0043', 'M31 pulsar', 'Andromeda pulsar', 'X-ray pulsar'],
+    point: andromedaPoint(10.75583, 41.50472), source: 'Esposito et al. · XMM-Newton',
+    kind: 'X-ray pulsar', brightness: 0.9, spinSeconds: 1.2,
+  })
+  mwStars.push({
+    id: MW + ':psr:J0534+2200', name: 'Crab Pulsar', aliases: ['PSR B0531+21', 'PSR J0534+2200'],
+    point: fromGalactic(184.56, -5.78, 2000), pc: 2000, source: 'Lewandowski et al.',
+    kind: 'Pulsar', brightness: 1,
+  }, {
+    id: MW + ':psr:J0835-4510', name: 'Vela Pulsar', aliases: ['PSR B0833-45', 'PSR J0835-4510'],
+    point: galacticPoint(128.83606, -45.17643, 287), pc: 287, source: 'SIMBAD · CDS',
+    kind: 'Pulsar', brightness: 1,
+  })
+  return [m31Stars, mwStars].map((stars, i) => {
     const name = i ? MW : M31
     stars.forEach((s, index) => {
+      // The archive supplies PSR identifiers but no spectral classes for these hosts.
+      if (/^PSR [BJ]\d/.test(s.name)) s.kind = 'Pulsar'
+      if (s.kind === 'Pulsar' || s.kind === 'X-ray pulsar')
+        s.classification = { ...classify(), type: 'Pulsar' }
       s.classification ??= classify(s.spectrum)
       s.appearance = appearance(s.classification)
       s.tint ??= s.appearance.tint

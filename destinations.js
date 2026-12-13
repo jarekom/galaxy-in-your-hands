@@ -38,6 +38,7 @@ for (const type of [
 ])
   category(type)
 category('Yellow dwarf', 'Yellow star', 'G dwarf')
+category('Pulsar', 'Neutron star', 'PSR')
 category('Main sequence star', 'Main sequence')
 category('Black hole', 'BH')
 category('Supernova remnant', 'supernova', 'SNR')

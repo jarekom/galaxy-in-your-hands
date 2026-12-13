@@ -329,14 +329,14 @@ function start(data) {
     stopMotion()
     const action = mode === 'nova' ? 'Supernova' : 'Black hole'
     label('event-title', action + ' · ' + focused.name)
-    const pose = mode === 'nova' ? 'a V sign' : 'a fist'
+    const pose = mode === 'nova' ? 'hold one V sign for a second' : 'make a fist, open and close again within 3 seconds'
     const host = destination ? (destination.simulated ? 'Simulated planet ' : '') + destination.name + ' orbits this star. ' : ''
     const model = scenario(focused, system, mode)
     const result = mode === 'collapse'
       ? 'Same mass, no kick. Orbits stay intact.'
       : 'A flash heats planets. The shell can eject or destroy them.'
     label('event-description', host + experimentNote(focused) + ' ' + result + ' ' + massLabel(model))
-    label('event-instructions', 'Confirm within five seconds or hold ' + pose + ' for one second. Reload to undo.')
+    label('event-instructions', 'Within five seconds, press Confirm or ' + pose + '. Reload to undo.')
     confirmDialog.showModal()
     confirmTimer = setTimeout(cancelEvent, 5000)
   }
@@ -623,6 +623,10 @@ function start(data) {
     if (focused?.mode === 'nova' && time - focused.start < 5) return 'Supernova in progress'
     return ''
   }
+  function gestureStar() {
+    if (time < suppressHandsUntil || $('atlas').open || $('guide').open || experiment.open || $('preferences').open) return null
+    return canTransform(focused) ? focused : null
+  }
   const controls = handControls($('hand-cursor'))
   function stopMotion() {
     momentum.set(0, 0)
@@ -647,7 +651,13 @@ function start(data) {
     }
     if (e.type === 'error') stopCamera(e.text)
     if (handsBlocked()) return null
-    if (e.type === 'collapse' || e.type === 'nova') return confirmEvent(e.type)
+    if (e.type === 'collapse' || e.type === 'nova') {
+      if (!session.request) {
+        if (!gestureStar() || !session.preview(focused, e.type, performance.now())) return
+        stopMotion()
+      }
+      return confirmEvent(e.type)
+    }
     if (session.request) {
       if (['rotate', 'grab', 'swipe', 'zoom', 'roll'].includes(e.type)) cancelEvent()
       return null
@@ -667,6 +677,7 @@ function start(data) {
     if (e.type === 'birth') birth(e.x, e.y)
   }, handsBlocked, {
     ...controls,
+    eventStar: gestureStar,
     request: () => session.request,
     cancel: () => { if (session.request) cancelEvent() },
     stop: stopMotion,
@@ -1213,7 +1224,7 @@ function start(data) {
         object.scale.setScalar(radius * reveal)
         const front = s.mode === 'nova' ? shellRadius(s.event,time) * .14 * owner.unit / radius : 0
         update({ time, age: time - s.start, mode: s.mode, color: s.color, view, grain: look?.grain,
-          front, reduced, showPulsar: s.event?.massive })
+          front, reduced, showPulsar: s.classification?.type === 'Pulsar' || s.event?.massive })
       }
     }
     if (!focused && !flight) {
@@ -1230,7 +1241,7 @@ function start(data) {
     $('results-button').hidden = !!flight || !focused?.event
     $('grow').hidden = !!flight || !!destination || !canGrow(focused?.event, time)
     $('pass').hidden = !!flight || !canPass(focused?.event,destination,time)
-    $('nova').hidden = $('collapse').hidden = !!(forming || focused?.event)
+    $('nova').hidden = $('collapse').hidden = !!focused && !canTransform(focused)
     $('birth').disabled = !!forming
     if (experiment.open) updateOutcomes()
     const pin = $('sun-pin')

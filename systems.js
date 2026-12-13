@@ -7,6 +7,7 @@ const earthsPerSun = 332946
 export const solarRadiusAU = 0.00465047
 
 export function eligible(star) {
+  if (star?.classification?.type === 'Pulsar') return false
   if (!star?.id || star.core || star.planets?.length || star.mode !== 'star' || star.event) return false
   return star.source === 'Simulation' || randomStream(version + 'include:' + star.id)() < 0.5
 }
