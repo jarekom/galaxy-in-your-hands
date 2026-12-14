@@ -19,6 +19,17 @@ function create(seed) {
   return { ...system, star, session, advance }
 }
 
+test('created worlds remember their birth seed through impacts and replays', () => {
+  const first = create(2)
+  const seeds = system => system.worlds.map(w => w.surface.seed)
+  const original = seeds(first)
+  assert.deepEqual(seeds(create(2)), original)
+  assert.notEqual(seeds(create(5))[0], original[0])
+  first.advance(90)
+  assert.ok(first.worlds.some(w => w.impact))
+  assert.deepEqual(seeds(first), original)
+})
+
 test('ignition peaks before clearing, embryos accrete in motion and tracks follow the rotating disk', () => {
   assert.equal(formationAt(11).flare, 0)
   assert.ok(formationAt(12.1).flare > 0.9)
@@ -108,6 +119,25 @@ test('planet activity is described on the parent and limited to solid simulated 
     }
   }
   assert.deepEqual(seen, new Set(Object.keys(labels)))
+})
+
+test('planets and moons share one surface program across both detail levels', () => {
+  const { star, worlds, advance } = create(2)
+  advance(90)
+  star.fx = { object: { position: new Vector3() } }
+  const programs = new Set()
+  for (const detail of [true, false]) {
+    const scene = createPlanets(detail)
+    scene.update(star, worlds, star.start + 90, { x: 0, y: 0 }, 1)
+    const planet = scene.object.children.find(o => o.isMesh && o.visible)
+    const moon = planet.children.find(o => o.material.uniforms?.terrain)
+    for (const mesh of [planet, moon]) {
+      assert.equal(mesh.material.uniforms.octaveCount.value, detail ? 5 : 2)
+      programs.add(mesh.material.fragmentShader)
+    }
+    scene.release()
+  }
+  assert.equal(programs.size, 1)
 })
 
 test('moon lighting follows the planet and plume motion is confined to inspection', () => {

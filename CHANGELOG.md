@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Open your first planetary system faster, with the same level of surface detail on planets and moons.
+- Explore volcanic worlds with branching lava fissures and return to the same coastlines, craters and cloud patterns on each planet.
+- Watch the Sun and other stars rotate. Both galaxies turn with steadier starlight, slowing as you zoom in and pausing while you aim. Use Spin beside the zoom buttons to pause, resume or change speed.
+- On phones and tablets, tap to visit a star or planet, drag to rotate, pinch to zoom and slide two fingers to pan. Use the back arrow to return to the system or galaxy.
+- See finer streams of hot gas and clearer arcs of light around both galactic centres and black holes you create.
 - Zoom into a system and hold one V sign for a second to trigger a supernova. Make a fist, open your palm and close it again within three seconds to create a black hole. One fist alone stops motion. Small movements while reopening your hand no longer turn the view or cancel the countdown.
 - Search for pulsars or neutron stars in both galaxies. Visit the Crab and Vela pulsars, four Milky Way pulsars with planets and an X-ray pulsar in Andromeda.
 - See wider gaps between neighbouring worlds, including room for the Moon and Saturn’s rings. Watch shadows move across planets, moons and rings.

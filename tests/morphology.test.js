@@ -2,10 +2,66 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
 import { andromedaPoint, galacticPoint } from '../catalog.js'
-import { armRadius, arms, closeUpScale, homeOrientation, lens, m31, milkyWay, structure } from '../morphology.js'
+import { armRadius, arms, closeUpScale, homeOrientation, lens, m31, milkyWay, overviewSpin, structure } from '../morphology.js'
+import { createStar } from '../star.js'
 
 const rad = Math.PI / 180
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, `${a} differs from ${b}`)
+
+test('overview rotation waits after aiming and eases up to less than one degree per second', () => {
+  for (const milky of [true, false]) {
+    const speed = overviewSpin(milky, 2)
+    assert.ok(Math.abs(speed) > .5 * rad && Math.abs(speed) < rad)
+    near(overviewSpin(milky, 0), 0)
+    near(overviewSpin(milky, .4), 0)
+    near(overviewSpin(milky, .9), speed / 2)
+    near(overviewSpin(milky, 1000), speed)
+  }
+})
+
+test('rotation slows progressively through the star field and continues at planet magnification', () => {
+  for (const milky of [true, false]) {
+    let speed = Math.abs(overviewSpin(milky, 2))
+    for (const zoom of [2, 8, 100, 10000, 1000000]) {
+      const next = Math.abs(overviewSpin(milky, 2, zoom))
+      assert.ok(next > 0 && next < speed)
+      near(overviewSpin(milky, 0, zoom), 0)
+      speed = next
+    }
+  }
+})
+
+test('stellar landmarks rotate with a repeatable phase, and reduced motion holds them still', () => {
+  const star = createStar()
+  const { spin, surfaceOffset } = star.object.children[0].material.uniforms
+  const update = (id, time, reduced) => star.update({ id, time, mode: 'star', age: time, reduced })
+  update('Sun', 1)
+  const phase = spin.value, offset = surfaceOffset.value
+  update('Sun', 2)
+  near(spin.value, 2 * phase)
+  assert.ok(phase > 0)
+  update('Hadar', 2)
+  assert.notEqual(surfaceOffset.value, offset)
+  update('Sun', 1)
+  near(surfaceOffset.value, offset)
+  near(spin.value, phase)
+  update('Sun', 4, true)
+  near(spin.value, 0)
+})
+
+test('black holes share cached light paths and reduced motion holds the gas while the disk forms', () => {
+  const core = createStar()
+  const collapse = createStar()
+  const uniforms = collapse.object.children[0].material.uniforms
+  assert.equal(uniforms.rayMap.value, core.object.children[0].material.uniforms.rayMap.value)
+  for (const age of [4, 6, 20]) {
+    collapse.update({ mode: 'collapse', time: age + 12, age, reduced: true })
+    assert.equal(uniforms.t.value, 0)
+    assert.equal(uniforms.age.value, age)
+  }
+  collapse.update({ mode: 'collapse', time: 33, age: 21 })
+  assert.equal(uniforms.t.value, 33)
+})
 
 test('Andromeda home view recovers sky coordinates, north up and east left', () => {
   const home = homeOrientation(false)

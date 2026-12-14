@@ -94,7 +94,7 @@ https://arxiv.org/abs/1106.6084
 Moons and volcanic activity
 A moon can form from impact debris or from a disk around a giant planet. The model splits the parent system about its local centre of mass and includes the moon in the same gravity calculation. At most one moon is illustrated per planet. The displayed separation is compressed. Its size, water supply and formation temperature guide its appearance. A simple estimate of tidal heating uses the moon’s initial size, orbital period and eccentricity. It assumes synchronous rotation and a fixed response to tidal flexing. The artwork distinguishes oceans beneath ice from speculative open water on warm moons.
 
-On simulated planets, size, impacts, tidal heating and available volatiles help determine where lava flows, gas escapes or icy material erupts. The vents, eruption rates and interior temperatures are illustrative.
+On simulated planets, size, impacts, tidal heating and available volatiles help determine whether lava flows, gas escapes or icy material erupts. Each illustrated world uses a repeatable seed to vary the terrain, water and cloud patterns. Streams of lava follow irregular boundaries in the simulated crust. The fractures, vents, eruption rates and interior temperatures are illustrative.
 https://science.nasa.gov/moon/formation/
 https://science.nasa.gov/jupiter/jupiter-moons/io/facts/
 https://science.nasa.gov/jupiter/jupiter-moons/europa/europa-facts/
@@ -121,6 +121,8 @@ https://arxiv.org/abs/1107.1239
 Each planet intercepts the fraction R²/(4r²) at distance r for planet radius R. The illustration compares 1–5% of the intercepted energy with the binding scale GM²/R. The coupling range and severity thresholds are design choices. Breakup requires even the low estimate to exceed the binding scale. Limited or missing planet properties give qualitative heating only. The model omits atmospheric chemistry, fluid dynamics, orbital interactions and remnant recoil.
 
 Galaxy models
+Each disk turns as a single pattern to keep stars, dust lanes and markers aligned. The accelerated motion slows as magnification increases. Close-up stellar surfaces rotate at illustrative rates independent of the galaxy and orbital clocks. Individual stellar orbits within the galaxies are not simulated. Reset restores the initial projection.
+
 The default M31 projection uses the same viewing parameters as the catalogue, north up and east left. The dust and young star distribution uses the two offset molecular cloud rings (10.52 and 15.50 kpc) and 8.9 degree spiral pitch from Kirk et al., HELGA VI, sections 5.1 to 5.3. Spiral phase, ring widths, small-scale structure and relative brightness are illustrative. The rings trace star-forming material, not all stars.
 https://arxiv.org/abs/1306.2913
 The M31 model uses an exponential stellar disk with scale length 5.3 kpc and a spherical approximation to a Sersic bulge with index 2.2 and effective radius 1 kpc, following Courteau et al. (2011).
@@ -132,6 +134,10 @@ https://arxiv.org/abs/1504.01401
 
 Black holes are unresolved on the galaxy maps. Selecting one opens a generic accretion illustration at a separate scale. The Event Horizon Telescope measured a radio ring diameter of about 52 microarcseconds for Sagittarius A* as seen from Earth.
 https://eventhorizontelescope.org/publications/first-sagittarius-event-horizon-telescope-results-i-shadow-supermassive-black-hole
+
+The close-up uses cached light paths around a nonrotating black hole. A thin disk begins at three Schwarzschild radii. A simplified radial heat profile, gravitational redshift and the motion of the gas guide the shading. The colours, turbulent filaments, glow and time scale are illustrative. The rendering draws inspiration from Orbit and NASA’s accretion disk visualisation.
+https://github.com/ruban-24/orbit
+https://science.nasa.gov/svs/black-hole-accretion-disk-visualization/
 
 Stellar types
 The atlas uses spectral and luminosity classes where a single type is clear. K and M class III stars appear as red giants, and G class V stars as yellow dwarfs. Supported white dwarf subtypes include DA, DB, DC, DO, DZ, DQ and DX. Survey classifications and candidate labels are retained. The warning about ordinary low-mass stars refers to core collapse in isolation.

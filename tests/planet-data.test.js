@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { archiveWorld, prepareWorlds, solarWorlds } from '../planet-data.js'
 import { objectFact } from '../classification.js'
+import { surfaceProfile } from '../geology.js'
+import { noiseVolume } from '../noise.js'
 import { displayEccentricity, displayScale, stateAt } from '../orbits.js'
 
 const snapshot = JSON.parse(readFileSync(new URL('../public/hosts.json', import.meta.url)))
@@ -53,6 +55,24 @@ test('illustrations depend on the planet, independent of sort order and zoom', (
   assert.equal(ice.surface.style, 'ice')
   assert.equal(unknown.surface.style, 'haze')
   assert.notEqual(ice.surface.seed, giant.surface.seed)
+})
+
+test('worlds of the same type regenerate distinct geography without storing maps', () => {
+  const record = { name: 'b', au: 1, simulated: true, earthRadii: 1, earthMasses: 1, eccentricity: .02 }
+  for (const [temperature, volatiles] of [[1500, 0], [400, 0], [286, .59], [286, .8]]) {
+    const profile = (id) => {
+      const [w] = prepareWorlds({ id, mass: 1 }, [{ ...record, temperature, volatiles }])
+      assert.equal(w.map, undefined)
+      return surfaceProfile(w.surface.seed)
+    }
+    const first = profile('a')
+    const second = profile('b')
+    for (const key of ['origin', 'scale', 'seaLevel', 'cloudCover', 'activity'])
+      assert.notDeepEqual(first[key], second[key])
+    assert.deepEqual(profile('a'), first)
+  }
+  assert.equal(noiseVolume(), noiseVolume())
+  assert.equal(noiseVolume().image.data.byteLength, 1024 * 1024)
 })
 
 test('compressed orbits leave room for the Moon, rings and neighbouring catalogue planets', () => {

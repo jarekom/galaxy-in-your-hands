@@ -123,34 +123,46 @@ export function createGalaxy(renderer, catalogue, uniforms) {
         vertexShader: `
         attribute vec3 rgb;
         attribute float size;
-        uniform float resolution, time, detail;
+        uniform float resolution, detail;
+        uniform vec2 viewport;
         varying vec3 tint;
+        varying vec2 centre;
+        varying float diameter;
         void main(){
           vec4 mv=modelViewMatrix*vec4(position,1.);
           gl_Position=projectionMatrix*mv;
           float px=size*resolution/max(.001,-mv.z);
-          gl_PointSize=clamp(px,1.35,${mapped ? (milky ? '13.+31.*smoothstep(.003,.03,size)' : '15.+32.*smoothstep(.4,2.9,size)') : glint ? '105.' : cloud ? '110.' : deep ? '3.5' : '6.'});
+          centre=(.5+.5*gl_Position.xy/gl_Position.w)*viewport;
+          diameter=clamp(px,1.35,${mapped ? (milky ? '13.+31.*smoothstep(.003,.03,size)' : '15.+32.*smoothstep(.4,2.9,size)') : glint ? '105.' : cloud ? '110.' : deep ? '3.5' : '6.'});
+          gl_PointSize=max(5.,diameter+1.);
           tint=rgb*min(1.,px/1.35);
           ${deep ? 'tint*=detail;' : ''}
           ${mapped && milky ? 'tint*=smoothstep(.4,2.,px);' : ''}
           ${cloud ? 'tint*=1.-.82*detail;' : ''}
-          ${glint ? 'tint*=.89+.11*sin(position.x*10.+time*1.5);' : ''}
           ${!sky ? (mapped ? `tint*=smoothstep(0.,${catalogue.unit * 6},-mv.z);` : 'tint*=smoothstep(0.,3.,-mv.z);') : ''}
         }`,
         fragmentShader: `
         varying vec3 tint;
+        varying vec2 centre;
+        varying float diameter;
         uniform float fade;
+        // Convolve each luminous point with a pixel-sized footprint.
+        // Preserve integrated light as the centre travels between pixels.
+        float glow(float r2,float variance) {
+          float filtered=variance+.85;
+          return exp(-r2/filtered)*(variance/filtered);
+        }
         void main(){
-          vec2 p=gl_PointCoord*2.-1.;
+          vec2 p=gl_FragCoord.xy-centre;
           float d=dot(p,p);
+          float area=diameter*diameter;
           ${
             glint
               ? `
-          float spike=exp(-min(abs(p.x),abs(p.y))*95.-sqrt(d)*4.);
-          float glow=1.8*exp(-d*390.)+.32*exp(-d*36.)+.12*exp(-d*5.5)+spike*.76;
-          gl_FragColor=vec4(tint,glow*${sky ? '(.65+.35*fade)' : 'fade'});`
+          float light=2.1*glow(d,area/600.)+.39*glow(d,area/138.)+.12*glow(d,area/22.);
+          gl_FragColor=vec4(tint,light*${sky ? '(.65+.35*fade)' : 'fade'});`
               : `
-          gl_FragColor=vec4(tint,${sky ? '(.55+.45*fade)' : 'fade'}*max(0.,exp(-d*${cloud ? '5.0' : '2.5'})-${cloud ? '.0067' : '.082'}));`
+          gl_FragColor=vec4(tint,${sky ? '(.55+.45*fade)' : 'fade'}*glow(d,area/${cloud ? '20.' : '14.'}));`
           }
         }`,
       }),

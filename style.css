@@ -68,6 +68,7 @@ button,
 }
 button {
   cursor: pointer;
+  touch-action: manipulation;
   gap: 9px;
   justify-content: center;
   min-width: 44px;
@@ -631,17 +632,16 @@ body.clean :is(#worlds, #sun-pin, #flight) {
   header {
     gap: 8px;
   }
-  .wordmark {
-    font-size: 0;
-    gap: 0;
-  }
+  .wordmark { display: none }
   #switch {
     font-size: 12px;
     padding: 0 10px;
   }
   #query {
-    font-size: 15px;
+    font-size: 16px;
   }
+  #camera span { display: none }
+  #camera { padding: 0 }
 }
 @media (max-width: 590px) {
   .info {
@@ -712,6 +712,40 @@ body.clean :is(#worlds, #sun-pin, #flight) {
 #reset {
   margin-top: 6px;
 }
+.spin {
+  display: grid;
+  justify-items: center;
+  border: var(--line);
+  border-radius: 24px;
+  background: #0b1525c9;
+  color: var(--blue);
+  overflow: hidden;
+}
+.spin button {
+  font-weight: 500;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  outline-offset: -3px;
+}
+.spin button:hover { background: #97c3ff30 }
+#spin {
+  height: 54px;
+  flex-direction: column;
+  font-size: 11px;
+  gap: 2px;
+}
+#spin-icon { stroke-width: 2.2 }
+#spin-rate {
+  height: 36px;
+  font-size: 13px;
+  border-top: var(--line);
+}
+.spin.paused { color: #c3ccdf }
+@media (max-height: 630px) {
+  .zoom { gap: 5px }
+  #reset { margin-top: 0 }
+}
 small {
   display: flex;
   align-items: center;
@@ -771,6 +805,8 @@ small:before {
 #focus svg {
   color: var(--blue);
 }
+#focus.back svg:first-child,
+#focus:not(.back) svg:nth-child(2) { display: none }
 #birth svg,
 .marker.birth {
   color: #87ead2;
@@ -1016,13 +1052,15 @@ dialog::backdrop {
 body.clean #player {
   visibility: hidden;
 }
-#preferences label {
+#preferences label,
+#guide label {
   display: flex;
   align-items: center;
   gap: 8px;
   cursor: pointer;
 }
-#remember {
+#remember,
+#auto-rotate {
   width: 18px;
   height: 18px;
   accent-color: #90e4d4;
@@ -1102,15 +1140,6 @@ body.clean canvas:not(#skeleton) {
   #details {
     font-size: 12px;
   }
-  #camera span {
-    display: none;
-  }
-  #camera {
-    padding: 0;
-  }
-  .wordmark img {
-    width: 34px;
-  }
   .actions button {
     flex-direction: column;
     height: 54px;
@@ -1127,6 +1156,50 @@ body.clean canvas:not(#skeleton) {
     width: max-content;
     max-width: 90vw;
   }
+}
+@media (max-height: 545px) {
+  .zoom {
+    top: 49%;
+    display: grid;
+    grid-template-columns: repeat(2, 44px);
+    align-content: center;
+    justify-items: center;
+    gap: 4px;
+  }
+  #level { grid-column: 1; grid-row: 2 }
+  #minus { grid-column: 1; grid-row: 3 }
+  .spin { grid-column: 2; grid-row: 1 / 4 }
+  #help { bottom: 0; padding: 0 10px }
+  .wordmark, #camera span, #tips span, #search span, #search kbd { display: none }
+  #search, #tips, #camera { padding: 0 }
+  .tools { gap: 5px }
+  .info:has(#inspector:not([hidden])) { width: min(29vw, 246px); padding: 10px 12px 0 }
+  .info:has(#inspector:not([hidden])) #name { font-size: 20px }
+  .info:has(#inspector:not([hidden])) #details { font-size: 11px }
+  #worlds {
+    top: 4.2vh;
+    bottom: auto;
+    left: calc(var(--edge) + 148px);
+    max-width: calc(100vw - 2 * var(--edge) - 400px);
+    transform: none;
+  }
+}
+@media (max-width: 740px) and (max-height: 545px) {
+  #help { font-size: 0; gap: 0 }
+  .actions button { padding: 0 6px }
+}
+@media (max-width: 590px) and (min-height: 546px) and (max-height: 720px) {
+  .zoom { top: 45%; gap: 4px }
+  #help { bottom: 72px; font-size: 12px; height: 40px }
+  .info:has(#inspector:not([hidden])) { max-height: max(134px, calc(50dvh - 205px)); overflow: auto }
+  .info:has(#inspector:not([hidden])) #name { font-size: 20px }
+  .info:has(#inspector:not([hidden])) #details { display: none }
+  #sun-pin { transform: translate(-50%, -42px) }
+  #sun-pin:before { top: auto; bottom: -17px }
+}
+@media (pointer: coarse) {
+  #worlds { scrollbar-width: none }
+  #spin-rate { height: 40px }
 }
 
 #hand-cursor {

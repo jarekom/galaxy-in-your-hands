@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { createPlumes, geology } from './geology.js'
+import { createPlumes, geology, surfaceProfile } from './geology.js'
+import { noiseGLSL, noiseVolume } from './noise.js'
 import { createLighting, lighting, starlight } from './starlight.js'
 import { displayEccentricity, eccentricAnomaly, orbitalBasis, orbitalPhase, spinAngle } from './orbits.js'
 import { changedPosition, eventTime, tidalStage } from './stellar-events.js'
@@ -79,7 +80,16 @@ function atmosphere(detail) {
       mapped: { value: false },
       ...lighting(),
       tint: { value: new T.Color() },
-      detail: { value: detail },
+      lattice: { value: noiseVolume() },
+      origin: { value: new T.Vector3() },
+      regionScale: { value: 0 },
+      warp: { value: 0 },
+      ruggedness: { value: 0 },
+      seaLevel: { value: 0 },
+      cloudCover: { value: 0 },
+      warmth: { value: 0 },
+      activityLevel: { value: 0 },
+      octaveCount: { value: detail ? 5 : 2 },
       inspecting: { value: false },
       light: { value: 1 },
       heat: { value: 0 },
@@ -96,7 +106,7 @@ function atmosphere(detail) {
       activity: { value: 0 },
       clock: { value: 0 },
       green: { value: false },
-      seed: { value: 0 },
+      seed: { value: null },
       ice: { value: 0 },
       haze: { value: 0 },
     },
@@ -125,8 +135,8 @@ function atmosphere(detail) {
       ${starlight}
       uniform vec3 tint, scar;
       uniform float basin, melt;
-      uniform bool bands, veil, mapped, detail, inspecting, green;
-      uniform int terrain;
+      uniform bool bands, veil, mapped, inspecting, green;
+      uniform int terrain, octaveCount;
       uniform float seed, ice, haze, light, heat, damage, core;
       uniform sampler2D globeMap;
       varying vec3 surface, norm;
@@ -136,65 +146,98 @@ function atmosphere(detail) {
         p+=dot(p,p.yxz+33.33);
         return fract((p.x+p.y)*p.z);
       }
-      float noise3(vec3 p) {
-        vec3 i=floor(p), f=fract(p);
-        f=f*f*(3.-2.*f);
-        vec3 a=vec3(1,0,0), b=a.yxz, c=a.yzx;
-        return mix(mix(mix(hash(i),hash(i+a),f.x),mix(hash(i+b),hash(i+a+b),f.x),f.y),
-          mix(mix(hash(i+c),hash(i+a+c),f.x),mix(hash(i+b+c),hash(i+a+b+c),f.x),f.y),f.z);
-      }
+      ${noiseGLSL}
+      float footprint;
       float layers(vec3 p) {
-        float v=.55*noise3(p)+.26*noise3(2.13*p);
-        if(detail) v+=.12*noise3(4.5*p)+.05*noise3(9.3*p)+.02*noise3(19.*p);
-        else v+=.095;
-        return v;
+        float value=.5;
+        float weight=.55;
+        for(int i=0;i<octaveCount;i++){
+          value+=weight*(field(p).x-.5);
+          p=p.yzx*2.11+vec3(3.7,13.2,4.8);
+          weight*=.48;
+        }
+        return value;
       }
       ${geology}
-      vec3 illustrate(vec3 p,vec3 n,vec3 toStar) {
-        vec3 q=p*1.65+seed;
-        float broad=layers(q);
-        if(veil) return tint*(.79+.4*broad);
+      vec3 illustrate(vec3 p,vec3 n,vec3 toStar,out float height) {
+        height=0.;
+        vec3 q=p*regionScale+origin;
+        vec4 flow=field(q*1.38);
+        vec3 drift=warp*(flow.xyz-.5)+.14*(field(q*4.7).xyz-.5);
+        float broad=layers(q+drift*.66);
+        if(veil) return tint*(.68+.63*broad);
         if(bands) {
-          float lat=p.y+.025*(broad-.5);
-          float jets=layers(vec3(q.x*.8,lat*24.,q.z*.8));
-          return tint*(.97+.05*sin(lat*17.+seed)+.15*(jets-.5))+.045*jets;
+          float lat=p.y+(.034+.15*warmth)*(broad-.5);
+          float jets=layers(vec3(q.x*.8,lat*(13.+31.*ruggedness)+seed,q.z*.8));
+          float stream=sin(lat*(10.+32.*cloudCover)+seed+1.7*jets);
+          vec3 streak=mix(tint*vec3(.7,.56,.53),mix(tint,vec3(1.),.36),
+            smoothstep(.19,.82,jets+.17*stream));
+          return streak*(.83+.32*broad)+.06*jets;
         }
-        float relief=layers(q*7.+broad*4.);
-        float frost=smoothstep(.89,.97,abs(p.y)+.14*(relief-.5))*step(.1,ice);
+        vec3 v=q+drift*.56;
+        float relief=layers(v*5.2+broad*2.1);
+        float detail=1.-smoothstep(.002,.04,footprint);
+        float grain=mix(.5,layers(q*24.+relief),detail);
+        float ridge=1.-smoothstep(.0,.16,abs(relief-.51));
+        float frost=smoothstep(.81+.11*warmth,.98,abs(p.y)+.20*(relief-.5))*step(.1,ice);
         vec3 snow=vec3(.83,.91,.99)*(.86+.22*relief);
-        if(terrain==1) return glacier(p,tint,relief);
-        if(terrain==6) return mix(glacier(p,tint,relief),crust(p,tint,broad,relief,false),.72);
-        if(terrain>=4) return crust(p,tint,broad,relief,terrain==5);
-        float warp=layers(q*2.3+relief*.4);
-        float ridges=1.-smoothstep(.0,.07,abs(warp-.5));
-        if(terrain>=2){
-          float height=layers(q+vec3(warp,broad,relief)*.62)+.13*(relief-.5);
-          float coast=terrain==2 ? 0. : smoothstep(.49,.506,height);
-          vec3 sea=mix(vec3(.025,.14,.35),vec3(.035,.49,.67),
-            terrain==2 ? .16+.24*broad : smoothstep(.35,.53,height));
+        if(terrain==1) {
+          height=.009*relief;
+          return glacier(p,tint,relief);
+        }
+        if(terrain==2 || terrain==3){
+          float elevation=broad+.23*(relief-.5)+.11*(grain-.5);
+          float coast=terrain==2 ? 0. : smoothstep(seaLevel-.004,seaLevel+.004,elevation);
+          float shelf=terrain==2 ? smoothstep(.31,.8,elevation) : smoothstep(seaLevel-.13,seaLevel,elevation);
+          vec3 deep=mix(vec3(.017,.079,.23),vec3(.012,.25,.29),warmth);
+          vec3 sea=mix(deep,vec3(.068,.59,.68),shelf*(terrain==2 ? .64 : .91));
           sea+=vec3(.85,.92,1.)*pow(max(0.,reflect(-toStar,n).z),65.)*(.48+.4*relief);
           vec3 plains=green ? vec3(.19,.39,.17) : vec3(.65,.46,.28);
-          vec3 land=mix(vec3(.85,.73,.48),plains,smoothstep(.49,.54,height));
-          land=mix(land,vec3(.42,.34,.23),.67*ridges)*(.68+.66*relief);
-          land=mix(land,snow,smoothstep(.67,.78,height+.055*ridges));
+          vec3 land=mix(vec3(.85,.73,.48),plains,smoothstep(seaLevel,seaLevel+.045,elevation));
+          land=mix(land,vec3(.42,.34,.23),.67*ridge)*(.56+.68*relief+.18*grain);
+          land=mix(land,snow,smoothstep(.67,.78,elevation+.055*ridge));
           vec3 ground=mix(sea,land,coast);
-          float vapour=layers(q*2.8+vec3(3.*warp,relief*.5,broad));
-          return mix(mix(ground,snow,frost),vec3(.92,.96,1.),.77*smoothstep(.54,.77,vapour));
+          float vapour=layers(q*1.98+drift*1.64+vec3(p.y*p.y*3.,1.,7.));
+          float cloud=.84*smoothstep(.63-.20*cloudCover,.82-.2*cloudCover,vapour);
+          height=.013*coast*(elevation-seaLevel+.11*ridge)*(1.-cloud);
+          return mix(mix(ground,snow,frost),vec3(.92,.96,1.),cloud);
         }
-        // Incised channels, terraced walls and highland ridges follow
-        // warped contours rather than independent patches of colour.
-        float river=abs(p.y+.31*p.x+.62*(warp-.5)+.13*(relief-.5));
-        float canyon=(1.-smoothstep(.004,.045,river))*smoothstep(.24,.59,broad);
-        float tributary=(1.-smoothstep(.0,.012,abs(relief-.5)))*(1.-smoothstep(.03,.18,river));
-        float rock=.53+.36*broad+.42*relief+.14*ridges-.28*canyon-.14*tributary;
-        rock+=.16*exp(-90.*abs(river-.04))*smoothstep(.24,.59,broad);
-        return mix(tint*rock,snow,frost);
+        // Ancient impact basins, eroded uplands and younger basalt plains.
+        bool volcanic=activity==1 || terrain==5;
+        float pits=0.;
+        if(!volcanic) {
+          pits=basins(q*2.6+.13*relief);
+          if(octaveCount>2) pits+=.56*basins(q*7.4+.23*grain)*detail;
+          pits*=terrain>=4 ? .85 : .13+.61*ruggedness;
+        }
+        float strata=broad+.28*(relief-.5)+.1*(grain-.5);
+        float shelf=smoothstep(.36,.6,strata);
+        float folded=ridge*smoothstep(.32,.69,broad);
+        float gorge=(1.-smoothstep(.003,.035,abs(flow.w-.48+.13*(relief-.5))))*
+          smoothstep(.33,.63,broad)*(volcanic ? 0. : 1.-ruggedness);
+        height=.022*(broad+.17*relief+.21*folded+.55*pits+.06*grain-.38*gorge)*(.46+.75*ruggedness);
+        vec3 mineral=mix(vec3(.42,.45,.5),tint,smoothstep(.1,.66,warmth));
+        vec3 stone=mix(mineral*vec3(.45,.4,.39),mix(mineral,vec3(.94,.81,.67),.39),shelf);
+        if(volcanic) {
+          vec3 ash=mix(vec3(.23,.24,.27),tint*.52,warmth);
+          stone=mix(ash*.41,ash*1.32,shelf);
+        }
+        stone*=.55+.47*relief+.37*grain+.19*folded+.84*pits-.32*gorge;
+        if(terrain==6) return mix(glacier(p,tint,relief),stone,.64);
+        return mix(stone,snow,frost);
       }
       void main() {
         vec3 normalV=normalize(norm);
         vec3 ray=normalize(lightDir*starDistance-offset);
         vec3 toStar=mat3(viewMatrix)*ray;
-        vec3 albedo=mapped ? texture2D(globeMap,coord).rgb : illustrate(normalize(surface),normalV,toStar);
+        vec3 p=normalize(surface);
+        footprint=length(fwidth(p));
+        float height=0.;
+        vec3 albedo=mapped ? texture2D(globeMap,coord).rgb : illustrate(p,normalV,toStar,height);
+        // Derivatives give the slope in view space without more terrain samples.
+        vec3 raised=normalV*(1.+height);
+        vec3 slope=normalize(cross(dFdx(raised),dFdy(raised)));
+        float bump=mapped ? 0. : .76*smoothstep(.08,.42,normalV.z)*(1.-smoothstep(.03,.12,footprint));
         if(core>0.) {
           vec3 metal=vec3(.61,.5,.43)*(.6+.7*layers(surface*2.3));
           albedo=mix(albedo,metal+vec3(.85)*pow(max(0.,normalV.z),14.),core);
@@ -204,6 +247,7 @@ function atmosphere(detail) {
         float rim=pow(1.-max(0.,normalV.z),3.);
         float fill=inspecting ? .09+.10*max(0.,normalV.z) : .21;
         float diffuse=sqrt(max(0.,phase+.035))*smoothstep(-.035,.085,phase);
+        diffuse*=clamp(1.+bump*(dot(toStar,slope)-phase),.62,1.36);
         vec3 rgb=albedo*(fill+(1.16-fill)*diffuse*direct)+
           mix(tint,vec3(.7,.84,1.),.42)*rim*(.055+direct*haze*smoothstep(-.24,.44,phase));
         rgb *= light;
@@ -223,7 +267,7 @@ function atmosphere(detail) {
           rgb += basin*wall*(.13+.42*grit)*vec3(1.,.77,.53);
           rgb += melt*vec3(1.,.26,.035)*(2.*bowl+wall+veins*(1.-smoothstep(.32,.85,d)));
         }
-        gl_FragColor=vec4(eruptions(normalize(surface),rgb),1.);
+        gl_FragColor=vec4(eruptions(p,rgb),1.);
       }`,
   })
 }
@@ -247,7 +291,18 @@ export function createPlanets(detail = true, reduced = false) {
     u.veil.value = surface.style === 'haze'
     u.terrain.value = terrainCodes[surface.style] ?? 0
     u.green.value = !!surface.green
-    u.seed.value = surface.seed
+    if (u.seed.value !== surface.seed) {
+      u.seed.value = surface.seed
+      const profile = surfaceProfile(surface.seed)
+      u.origin.value.fromArray(profile.origin)
+      u.regionScale.value = profile.scale
+      u.warp.value = profile.warp
+      u.ruggedness.value = profile.relief
+      u.seaLevel.value = profile.seaLevel
+      u.cloudCover.value = profile.cloudCover
+      u.warmth.value = profile.warmth
+      u.activityLevel.value = profile.activity
+    }
     u.ice.value = surface.ice
     u.haze.value = surface.haze * (1 - u.damage.value)
     u.clock.value = reduced ? 0 : time

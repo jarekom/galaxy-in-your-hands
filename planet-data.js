@@ -167,7 +167,10 @@ function volcanism(world, style) {
 }
 
 export function surface(world, host) {
-  const draw = randomStream('surface:1:' + world.id)
+  // Catalogue IDs persist across visits. Created names start again in
+  // each session, so include the repeatable birth seed for those systems.
+  const key = host.seed ? world.id + ':' + host.seed : world.id
+  const draw = randomStream('surface:1:' + key)
   const { earthMasses, limits = {}, elements } = world
   const size = limits.earthRadii ? null : world.earthRadii
   const density =
@@ -200,6 +203,9 @@ export function surface(world, host) {
           : water > 0.26
             ? 'continents'
             : 'terrain'
+  // Always take the same draws, even if an impact changes the surface type.
+  const paletteIndex = draw()
+  const seed = draw() * 93
   const green = style === 'continents' && temp < 310 && draw() < 0.5
   const type = {
     bands: size >= 6 ? 'Gas giant' : 'Gas-rich planet',
@@ -226,8 +232,8 @@ export function surface(world, host) {
     activity: volcanism(world, style),
     green,
     density,
-    color: palette[Math.floor(draw() * palette.length)],
-    seed: draw() * 93,
+    color: palette[Math.floor(paletteIndex * palette.length)],
+    seed,
     haze: (gas || !size ? 0.65 : 0.18) + draw() * 0.3,
     ice: cold ? 0.65 + draw() * 0.35 : temp && temp < 350 ? 0.38 : 0,
   }

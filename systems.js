@@ -68,7 +68,7 @@ const examples = {
 }
 
 function createDiskSystem(star) {
-  const host = hostModel(star)
+  const host = { ...hostModel(star), seed: star.seed }
   const draw = randomStream('disk:' + star.seed)
   const orientation = randomStream('orientation:' + star.seed)
   // Each pressure maximum supplies a finite reservoir. Widths and heights

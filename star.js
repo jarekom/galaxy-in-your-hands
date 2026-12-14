@@ -1,5 +1,7 @@
 import * as THREE from 'three'
 import { formationAt } from './formation.js'
+import { noiseGLSL, noiseVolume } from './noise.js'
+import { randomStream } from './planet-data.js'
 
 let noiseMap, rayMap, ejecta
 
@@ -60,7 +62,9 @@ uniform vec2 formation;
 uniform int event;
 uniform vec3 tint;
 uniform vec2 orbit;
+uniform float spin, surfaceOffset;
 uniform sampler2D noiseMap, rayMap;
+${noiseGLSL}
 const float PI = 3.14159265;
 
 float n(vec2 p) { return texture2D(noiseMap, p/256.).r; }
@@ -77,6 +81,7 @@ float gaussian(float x) { return exp(-x*x); }
 // Premultiplied colour with independent additive emission for plasma and glow.
 vec4 sun(vec2 p, float chaos) {
   float r=length(p);
+  float pixel=length(fwidth(p))/max(.8,grain);
   vec2 dir = p/max(r,.00001);
   float ts = t*.14 + chaos*age*.2;
   float limb = gas(dir*13.+ts);
@@ -86,17 +91,26 @@ vec4 sun(vec2 p, float chaos) {
   vec3 rgb = vec3(0.);
   if (r<1.01) {
     float z=sqrt(max(0.,1.-r*r));
-    vec2 uv=p/(z+.46)*1.45+orbit*.4;
-    vec2 flow = vec2(gas(uv*4.+ts),gas(uv*4.-ts+15.))-.5;
-    vec2 st = (uv+.21*flow)/max(.7,grain);
-    float clouds = gas(st*9.-ts);
-    float cells = gas(st*47.+ts*1.5);
-    float fine = gas(uv*117.-flow*3.);
-    float energy = .46+clouds*.59+cells*.52+fine*.28;
+    // Reconstruct the visible hemisphere, then sample in rotating stellar
+    // coordinates. Active regions travel across the disk and round the limb.
+    vec3 body=normalize(vec3(p,z));
+    body.xy=turn(.24)*body.xy;
+    body.yz=turn(.23+orbit.y)*body.yz;
+    body.xz=turn(spin+orbit.x)*body.xz;
+    vec3 uv=body/max(.8,grain)+surfaceOffset;
+    vec4 flow=field(uv*5.);
+    vec3 st=uv+.057*(flow.xyz-.5);
+    vec4 activeRegion=field(st*8.5);
+    float clouds=.56*activeRegion.x+.28*field(st*18.).y+.16*field(st*37.).z;
+    vec4 bubbles=field(st*54.+.33*vec3(sin(ts),cos(ts),0.));
+    float cells=mix(.67*bubbles.y+.33*bubbles.x,.5,smoothstep(.012,.05,pixel));
+    float fine=mix(field(st*128.+.5*bubbles.xyz).x,.5,smoothstep(.005,.022,pixel));
+    float spots=1.-smoothstep(.11,.24,.69*activeRegion.w+.31*flow.w+.11*(cells-.5));
+    float energy = .39+clouds*.62+cells*.52+fine*.28;
     float web = pow(max(0.,1.-abs(cells-.5)*2.1),5.);
     float veins = smoothstep(.57,.82,clouds);
     energy += veins*web*.35 - (1.-smoothstep(.15,.41,clouds))*.43;
-    energy = 1.05 + (energy-1.05)*grain;
+    energy = max(.2,1.05 + (energy-1.05-.56*spots)*grain);
     rgb = glow * energy * (.82+.3*z)
       + vec3(.79,.93,1.) * max(0.,energy-1.04)*.94
       + glow*(.45+chaos)*exp(-z*6.);
@@ -111,38 +125,51 @@ vec4 sun(vec2 p, float chaos) {
   return vec4(rgb,core);
 }
 
-// Trace the two visible intersections with a thin disk. Radii use
-// Schwarzschild units, with the inner stable orbit at three radii.
-vec4 disk(float b, float angle, float az, float inclination, float build, float footprint) {
-  float u=texture2D(rayMap,vec2(b*.05,(angle*511./(2.*PI)+.5)/512.)).r;
-  float r=1./max(.04,u);
-  float extent=smoothstep(2.95,3.55,r)*(1.-smoothstep(8.,18.,r));
-  extent*=smoothstep(0.,.35,build)*(1.-smoothstep(4.+10.*build,5.+14.*build,r));
-  if(extent<.001) return vec4(0.);
+// Stretch the noise into strands along the flow. Fade the finest detail
+// where lensing compresses many strands into a pixel.
+float filaments(float phi, float lane, float filterWeight) {
+  vec2 v=vec2(cos(phi),sin(phi));
+  vec2 st=vec2(lane,0.)+2.4*v;
+  float curl=n(st)-.5;
+  float detail=n(st*2.35+vec2(1.7*curl,0.))-.5;
+  float thread=n(vec2(lane*4.+curl*2.6+detail,33.)+5.*v)-.5;
+  float silk=n(vec2(lane*9.+curl*5.+detail*2.,90.)+8.*v)-.5;
+  return .68*curl+.56*detail+filterWeight*(.48*thread+.36*silk);
+}
 
-  // Crossfade two short advection windows. Unbounded differential
-  // rotation used to wind the noise into subpixel stripes over time.
-  float cycle=t*.16;
-  float omega=12.*u*sqrt(u);
-  float phase=az+orbit.x+.45*r;
-  float a=phase-omega*fract(cycle)*6.25;
-  float a2=phase-omega*fract(cycle+.5)*6.25;
-  vec2 flow=vec2(cos(a),sin(a)), flow2=vec2(cos(a2),sin(a2));
-  float blend=.5-.5*cos(2.*PI*cycle);
-  vec2 lane=vec2(r*2.9,0.);
-  float textureA=gas(lane+flow*1.9);
-  float textureB=gas(lane+flow2*1.9);
-  float trails=mix(.5,mix(textureB,textureA,blend),1.-smoothstep(.06,.34,footprint));
-  float fine=n(vec2(r*13.,5.*sin(phase)+trails))-.5;
-  fine*=1.-smoothstep(.015,.075,footprint);
-  float heat=pow(3.*u,1.18)*(.56+.95*trails+.36*fine);
-  // Gravitational redshift, transverse Doppler and line-of-sight beaming.
-  float shift=sqrt(max(.01,1.-1.5*u))/(1.+cos(az)*cos(inclination)*sqrt(.5*u));
-  float raw=heat*pow(shift,2.3)*1.53;
-  float power=raw/(1.+.19*raw);
-  vec3 plasma=vec3(1.6,.61,.21)*power+vec3(.42,.64,.76)*power*power;
-  float opacity=extent*mix(.45,1.,build);
-  return vec4(plasma*opacity,opacity);
+// Thin disk with a zero-torque inner edge at three Schwarzschild radii.
+// Use the ray's projected impact parameter for Doppler and gravitational
+// shift. Compress the flux and colour range for display.
+vec4 plasma(float u, float impact, float build, float turbulence) {
+  float r=1./max(.04,u);
+  float extent=smoothstep(3.,3.7,r)*(1.-smoothstep(7.,17.,r));
+  extent*=smoothstep(0.,.35,build)*(1.-smoothstep(4.+10.*build,5.+14.*build,r));
+  float shift=sqrt(max(.01,1.-1.5*u))/(1.+impact*u*sqrt(.5*u));
+  float x=3.*u;
+  float flux=x*x*x*max(0.,1.-sqrt(x));
+  float heat=sqrt(18.*flux)*shift*shift;
+  float raw=1.17*heat*exp2(2.6*turbulence);
+  float brightness=raw/(.93+.62*raw);
+  vec3 warm=vec3(1.66,.71,.27);
+  vec3 hot=vec3(1.23,1.04,.9);
+  vec3 color=mix(warm,hot,smoothstep(.08,1.68,raw));
+  float alpha=extent*mix(.45,1.,build);
+  return vec4(color*brightness*alpha,alpha);
+}
+
+vec4 disk(float u,float impact,float az,float build,float footprint) {
+  if (u<1./17. || u>1./3.) return vec4(0.);
+  // Crossfade short runs of differential rotation so the gas doesn't
+  // wind into subpixel stripes. Log radius widens the outer eddies.
+  float lane=-22.*log(u);
+  float cycle=t*.22;
+  float omega=42.*u*sqrt(u);
+  float phase=az+orbit.x-.18*lane;
+  float filterWeight=1.-smoothstep(.004,.048,footprint);
+  float first=filaments(phase+omega*fract(cycle),lane,filterWeight);
+  float second=filaments(phase+omega*fract(cycle+.5),lane,filterWeight);
+  float strands=mix(second,first,.5-.5*cos(2.*PI*cycle));
+  return plasma(u,impact,build,strands*(1.-smoothstep(.048,.41,footprint)));
 }
 
 vec4 blackHole(vec2 p, float build) {
@@ -156,15 +183,23 @@ vec4 blackHole(vec2 p, float build) {
   float a = atan(tan(incline),-dir.y);
   float az=atan(cos(a),sin(a)*dir.x*cos(incline));
   float width=max(.013,.55*fwidth(b));
-  float u=texture2D(rayMap,vec2(b*.05,(a*511./(2.*PI)+.5)/512.)).r;
-  vec4 front=disk(b,a,az,incline,build,fwidth(1./max(.04,u)));
+  float projection=dir.x*cos(incline);
+  float row=(a*511./(2.*PI)+.5)/512.;
+  float u=texture2D(rayMap,vec2(b*.05,row)).r;
+  vec4 front=disk(u,b*projection,az,build,fwidth(1./max(.04,u)));
   // The far side can compress to less than a pixel. Integrate the
   // secondary image radially to avoid a dotted arc near the shadow.
   vec4 back=vec4(0.);
   if (b>2.25 && b<6.) {
     for(int i=0;i<9;i++){
-      float offset=(float(i)-4.)*width*.22;
-      back+=disk(b+offset,a+PI,az+PI,incline,build,.18)/9.;
+      float ray=b+(float(i)-4.)*width*.22;
+      float ub=texture2D(rayMap,vec2(ray*.05,row+255.5/512.)).r;
+      if(ub>1./17. && ub<1./3.) {
+        // Only broad bands survive in this image. One noise sample
+        // per ray replaces the full foreground turbulence calculation.
+        float bands=n(vec2(10./ub+dir.x*2.,t*.49+dir.y*3.))-.5;
+        back+=plasma(ub,ray*projection,build,.76*bands)/9.;
+      }
     }
   }
   const float critical=2.598076;
@@ -173,10 +208,10 @@ vec4 blackHole(vec2 p, float build) {
   col=back+col*(1.-back.a);
   col=front+col*(1.-front.a);
   float ring=abs(b-critical);
-  float arc=exp(-ring*10.)*.23+gaussian(ring/width)*min(.86,.025/width);
-  float halo=(1.-shadow)*exp(-ring*1.13)*.22;
-  float haze=(1.-shadow)*.25*exp(-abs(p.y+.13)*3.5-radius*.65);
-  col.rgb+=build*vec3(1.,.59,.29)*((halo+arc)*(1.-front.a)+haze);
+  float arc=exp(-ring*12.)*.14+gaussian(ring/width)*min(.86,.025/width);
+  float halo=(1.-shadow)*exp(-ring*1.3)*.11;
+  float haze=(1.-shadow)*.25*exp(-abs(p.y+.05)*6.-radius*.55);
+  col.rgb+=build*vec3(1.,.72,.5)*((halo+arc)*(1.-front.a)+haze);
   return col;
 }
 
@@ -279,13 +314,15 @@ void main() {
     }
     // Infalling envelope flattens into an equatorial stream as the
     // photosphere disappears. No outgoing supernova shock in this branch.
-    float fallback=smoothstep(1.4,3.1,age)*(1.-smoothstep(4.,6.4,age));
-    vec2 q=turn(.18)*pos;
-    q.y*=1.+2.7*smoothstep(1.9,4.65,age);
-    float d=length(q);
-    vec2 stream=turn(3.*log(.1+d)-age*1.6)*q;
-    float hot=gas(stream*3.+d*3.);
-    result.rgb+=vec3(1.,.43,.14)*fallback*gaussian((d-1.27)*1.63)*hot*hot*2.9*(1.-result.a);
+    if(age>1.4 && age<6.4) {
+      float fallback=smoothstep(1.4,3.1,age)*(1.-smoothstep(4.,6.4,age));
+      vec2 q=turn(.18)*pos;
+      q.y*=1.+2.7*smoothstep(1.9,4.65,age);
+      float d=length(q);
+      vec2 stream=turn(3.*log(.1+d)-age*1.6)*q;
+      float hot=gas(stream*3.+d*3.);
+      result.rgb+=vec3(1.,.43,.14)*fallback*gaussian((d-1.27)*1.63)*hot*hot*2.9*(1.-result.a);
+    }
   } else if (age < .9) {
     float infall=smoothstep(.19,.9,age);
     result=sun(pos/(1.-.91*infall),infall);
@@ -371,6 +408,9 @@ export function createStar() {
   noiseMap ??= makeNoise()
   rayMap ??= traceRays()
   const uniforms = {
+    lattice: { value: noiseVolume() },
+    spin: { value: 0 },
+    surfaceOffset: { value: 0 },
     noiseMap: { value: noiseMap },
     rayMap: { value: rayMap },
     tint: { value: new THREE.Color(1, 0.5, 0.19) },
@@ -403,7 +443,15 @@ export function createStar() {
   const sparks = makeSparks(uniforms)
   sparks.visible = false
   object.add(mesh, sparks)
-  function update({ time, mode, age, color, view, grain = 1, front = 0, showPulsar = false, reduced = false }) {
+  let identity, spinRate
+  function update({ id = '', time, mode, age, color, view, grain = 1, front = 0, showPulsar = false, reduced = false }) {
+    if (id !== identity) {
+      identity = id
+      const draw = randomStream('photosphere:' + id)
+      uniforms.surfaceOffset.value = 64 * draw()
+      spinRate = .083 + .075 * draw()
+    }
+    uniforms.spin.value = reduced ? 0 : (time * spinRate) % (2 * Math.PI)
     uniforms.front.value = front
     uniforms.showPulsar.value = showPulsar
     if (mode === 'birth') {
@@ -412,7 +460,7 @@ export function createStar() {
       uniforms.formation.value.set(feed,ignite)
     }
     uniforms.grain.value = grain
-    uniforms.t.value = reduced && showPulsar && mode === 'star' ? 0 : time
+    uniforms.t.value = reduced ? 0 : time
     uniforms.age.value = age
     uniforms.event.value = mode === 'collapse' ? 1 : mode === 'nova' ? 2 : mode === 'birth' ? 3 : 0
     sparks.visible =
