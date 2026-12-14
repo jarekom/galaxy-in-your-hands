@@ -125,6 +125,16 @@
       <button id="plus" title="Zoom in" aria-label="Zoom in">+</button>
       <span id="level">1.0×</span>
       <button id="minus" title="Zoom out" aria-label="Zoom out">−</button>
+      <div class="spin" role="group" aria-label="Galaxy rotation">
+        <button id="spin" title="Pause galaxy spin" aria-label="Pause galaxy spin">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20.5 9A9 9 0 1 0 21 15M21 4v6h-6" />
+            <path id="spin-icon" d="M10 9v6m4-6v6" />
+          </svg>
+          <span>Spin</span>
+        </button>
+        <button id="spin-rate" title="Change galaxy spin speed" aria-label="Galaxy spin speed 1×">1×</button>
+      </div>
       <button
         id="system"
         title="Explore next known planetary system (G)"
@@ -164,8 +174,9 @@
         <button id="focus" title="Focus star (Space)">
           <svg viewBox="0 0 24 24">
             <path d="M3 9V5q0-2 2-2h4m6 0h4q2 0 2 2v4m0 6v4q0 2-2 2h-4m-6 0H5q-2 0-2-2v-4" />
-            <circle cx="12" cy="12" r="3" /></svg
-          ><span>Focus star</span>
+            <circle cx="12" cy="12" r="3" /></svg>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7" /></svg>
+          <span>Focus star</span>
         </button>
         <button id="birth" title="Create star (N)">
           <svg viewBox="0 0 24 24">
@@ -247,6 +258,15 @@
       <h2>Controls</h2>
       <button id="changes-toggle" aria-controls="changes" aria-expanded="false">What’s new</button>
       <section id="changes" hidden aria-label="Release history"></section>
+      <label><input id="auto-rotate" type="checkbox" /> Slowly rotate galaxies when idle</label>
+      <p>
+        Use Spin beside the zoom buttons to pause or resume at any distance.
+        Tap the speed below it to cycle through 1×, 2× and ½×. Spin slows as you zoom in and pauses while you aim.
+      </p>
+      <p>
+        On a touchscreen, tap a star or planet to visit, drag to rotate, pinch to zoom or slide two fingers to pan.
+        Use the back arrow to return to the system, then the galaxy.
+      </p>
       <div class="row"><b>Action</b><b>Mouse & keys</b><b>Camera gestures</b></div>
       <div class="row"><span>Rotate</span><span>Drag</span><span>Move one open palm · fist stops</span></div>
       <div class="row"><span>Swipe</span><span>Flick & release</span><span>Sweep one palm quickly</span></div>

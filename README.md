@@ -40,6 +40,8 @@ Flights start at the current camera position. The camera pulls back, pans and de
 
 ## Exploring the star field
 
+On a phone or tablet, tap a star or planet to visit it. Drag one finger to rotate. Spread or pinch two fingers to zoom around their midpoint, or slide them together to pan. Use **Star system** to leave a planet and **Galaxy view** to return to the map.
+
 Zoom out with the wheel, minus button or two pinches. From a planet you pass through its system, then into the surrounding star field. Stop at any distance. Zoom back in before panning to revisit the star. Right-drag or use one pinched hand to move across the field. Select a star directly or choose one of the three **Nearby** destinations.
 
 The field width estimates the horizontal span at the camera's target depth. Nearby distances use catalogue positions in the model, including estimated depths in Andromeda. They are approximate and only cover the bundled sample. The zoom readout uses the galaxy overview as a common reference. Aim at a star or planet and keep zooming to follow it into close-up. Use **R** to go directly to the overview.
@@ -102,6 +104,8 @@ To replay an example, open the atlas with `?seed=5` for a glancing impact or `?s
 
 ## Exploring planets
 
+Search for **Hadar** to compare the lava flows on **b** and **d** with the rocky surface of **c** and the ocean on **e**. Each illustrated world has a repeatable seed based on its identity. The browser draws terrain, fissures, water and clouds as you visit, without saving individual surface images. The eight Solar System planets use their own maps.
+
 Press **G** to cycle through known systems. Search for **Canopus** in the Milky Way or **PSO J010.4821+41.8828** in Andromeda to discover a simulated system. Once you visit, search by planet name, for example **Canopus b**. Reloading clears discoveries. Visiting the same catalogue star reveals the same planets again.
 
 For variety, about half of catalogue stars without known systems get one to eight simulated planets. This is a design choice. Every planet shown in Andromeda is simulated. A created star starts with a seeded system. Known systems keep their catalogue membership.
@@ -120,7 +124,7 @@ Use `?systems=off` to explore only catalogue systems or `?effects=low` to reduce
 
 ## Galaxy shapes
 
-Press **R** to restore the default projection. Both maps keep their orientation until you rotate them. Close-ups use illustrative sizes.
+Press **R** to restore the default projection. Use **Spin** beside the zoom buttons to pause or resume galaxy rotation. Tap the speed below it to cycle through 1×, 2× and ½×. The motion slows as you zoom in and pauses while you aim or navigate. The camera follows your selected system as the galaxy turns. Stellar surfaces rotate independently. Galaxy rotation starts off if your device requests reduced motion.
 
 - **Andromeda** opens north up, east left. The camera and star positions share a 780 kpc distance, 77° inclination and 38° position angle. The disk uses [Herschel measurements of the offset molecular cloud rings](https://arxiv.org/abs/1306.2913) and [a measured luminosity profile](https://arxiv.org/abs/1106.3564). The render simplifies the bulge to a sphere and the stellar disk to a single plane for catalogue positions.
 - **The Milky Way** opens face-on with the Sun below the centre. This viewpoint is a reconstruction from inside the Galaxy. Six arm segments use [maser parallax fits](https://arxiv.org/abs/1910.03357) and the bar follows [red clump star counts](https://arxiv.org/abs/1504.01401). Beyond the fitted intervals, the arms fade along extrapolated paths. The far side is particularly uncertain.

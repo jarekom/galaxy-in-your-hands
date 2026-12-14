@@ -14,6 +14,15 @@ export function homeOrientation(milky) {
   )
 }
 
+// Illustrative pattern speeds. Andromeda's steep tilt foreshortens the
+// visible motion. Ease back in after aiming, without catching up lost time.
+export function overviewSpin(milky, idleSeconds, zoom = 1) {
+  // Follow the local field at high magnification. Taper the remaining
+  // angular motion without losing it over many orders of magnitude.
+  const pace = 1 / (1 + .18 * Math.log2(Math.max(1, zoom)))
+  return -(milky ? 0.6 : 0.9) * deg * pace * MathUtils.smoothstep(idleSeconds, 0.45, 1.35)
+}
+
 // Match the observer distance used to deproject the M31 catalogue at home.
 // Ease back to a wide lens for travel inside either disk.
 export function lens(distance, base) {
