@@ -67,18 +67,18 @@ function start(data) {
   const trails = createTrails($('trails'))
   const generated = options.get('systems') !== 'off'
   const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)')
-  const autoRotate = $('auto-rotate')
+  const spinControls = $('galaxy-spin')
   const spinButton = $('spin')
+  let spinEnabled
   let spinSpeed = 1
   function setSpin(enabled) {
-    autoRotate.checked = enabled
+    spinEnabled = enabled
     spinButton.title = enabled ? 'Pause galaxy spin' : 'Resume galaxy spin'
     spinButton.setAttribute('aria-label', spinButton.title)
-    spinButton.parentNode.classList.toggle('paused', !enabled)
+    spinControls.classList.toggle('paused', !enabled)
     $('spin-icon').setAttribute('d', enabled ? 'M10 9v6m4-6v6' : 'M10 9v6l5-3Z')
   }
-  spinButton.onclick = () => setSpin(!autoRotate.checked)
-  autoRotate.onchange = () => setSpin(autoRotate.checked)
+  spinButton.onclick = () => setSpin(!spinEnabled)
   $('spin-rate').onclick = () => {
     spinSpeed = spinSpeed === 2 ? .5 : spinSpeed * 2
     const speed = spinSpeed === .5 ? '½×' : spinSpeed + '×'
@@ -234,7 +234,7 @@ function start(data) {
   function releasePreview() {
     planets.release()
     system = systemShown = worldShown = null
-    $('worlds').replaceChildren()
+    $('worlds-cards').replaceChildren()
     if (!focused || focused === nucleus) return
     preview = focused.fx
     preview.object.visible = false
@@ -880,7 +880,7 @@ function start(data) {
       $('sound').focus()
       return
     }
-    if (e.target.closest?.('#player, #sound, #inspector, .spin, #focus, #featured, #tour') && e.key === ' ') return
+    if (e.target.closest?.('#player, #sound, #inspector, .spin, #focus, #featured, #tour, #worlds button') && e.key === ' ') return
     if ((e.key === '/' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) && !$('guide').open) {
       e.preventDefault()
       search.open()
@@ -1091,42 +1091,64 @@ function start(data) {
       hold = time + 1.5
     }
   }
+  const worldNav = $('worlds')
+  const worldScroll = $('worlds-scroll')
+  const worldCards = $('worlds-cards')
+  const worldPrev = $('worlds-prev')
+  const worldNext = $('worlds-next')
+  function updateWorldArrows() {
+    const end = worldScroll.scrollWidth - worldScroll.clientWidth
+    worldPrev.hidden = worldNext.hidden = end <= 1
+    worldPrev.disabled = worldScroll.scrollLeft <= 1
+    worldNext.disabled = worldScroll.scrollLeft >= end - 1
+  }
+  function scrollWorlds(direction) {
+    worldScroll.scrollBy({
+      left: direction * worldScroll.clientWidth * 0.8,
+      behavior: motionPreference.matches ? 'instant' : 'smooth',
+    })
+  }
+  worldPrev.onclick = () => scrollWorlds(-1)
+  worldNext.onclick = () => scrollWorlds(1)
+  worldScroll.addEventListener('scroll', updateWorldArrows)
+  const worldResize = new ResizeObserver(updateWorldArrows)
+  worldResize.observe(worldScroll)
+  worldResize.observe(worldCards)
   let shownCount
   function systemNav() {
-    const nav = $('worlds')
     const local = !focused && neighbourhood && scale >= 4
     const count = system?.worlds.reduce((n,world) => n + Number(selectable(world)),0) ?? 0
     const triple = focused?.feature?.binary?.triple
-    nav.hidden = !!flight || (!local && !count && !triple)
+    worldNav.hidden = !!flight || (!local && !count && !triple)
     const activeSystem = focused || neighbourhood
     const currentWorld = local ? 'nearby' : destination
-    if (nav.hidden || (systemShown === activeSystem && worldShown === currentWorld && shownCount === count)) return
+    if (worldNav.hidden || (systemShown === activeSystem && worldShown === currentWorld && shownCount === count)) return
     shownCount = count
     systemShown = activeSystem
     worldShown = currentWorld
-    nav.replaceChildren()
-    nav.setAttribute('aria-label', local ? 'Nearby catalogue stars' : 'System destinations')
+    worldCards.replaceChildren()
+    worldScroll.scrollLeft = 0
+    worldNav.setAttribute('aria-label', local ? 'Nearby catalogue stars' : 'System destinations')
     if (triple) {
       const proxima = stars.find(s => s.name === 'Proxima Centauri')
       const button = document.createElement('button')
       button.textContent = 'Visit Proxima’s planets'
       button.onclick = () => travel({ galaxy, star: proxima })
-      nav.append(button)
+      worldCards.append(button)
       return
     }
     if (local) {
       const caption = document.createElement('span')
       caption.textContent = 'Nearby'
-      nav.append(caption)
+      worldCards.append(caption)
       for (const { star, d } of neighbours(galaxy, neighbourhood)) {
         const button = document.createElement('button')
         const ly = Math.sqrt(d) * galaxy.kpcPerUnit * 3261.56
         button.textContent = star.name
         button.title = 'Fly to ' + star.name + ' · ≈ ' + +ly.toPrecision(2) + ' ly from ' + neighbourhood.name
         button.onclick = () => travel({ galaxy, star })
-        nav.append(button)
+        worldCards.append(button)
       }
-      nav.scrollLeft = 0
       return
     }
     for (const world of [null, ...system.worlds]) {
@@ -1152,10 +1174,10 @@ function start(data) {
         destination = null
         select(world)
       }
-      nav.append(button)
+      worldCards.append(button)
     }
-    const current = nav.querySelector('[aria-current=true]')
-    nav.scrollLeft = current.offsetLeft - nav.clientWidth / 2 + current.clientWidth / 2
+    const current = worldCards.querySelector('[aria-current=true]')
+    worldScroll.scrollLeft = current.offsetLeft - (worldScroll.clientWidth - current.offsetWidth) / 2
   }
   let factHost, factWorld, factMode, factText, factCount
   function currentFact(host, world) {
@@ -1294,7 +1316,7 @@ function start(data) {
         momentum.multiplyScalar(Math.exp(-dt * (steering && time > spinUntil ? 12 : 2.35)))
       }
       const response = 1 - Math.exp(-dt * (steering ? 21 : 12))
-      const idle = autoRotate.checked && returnProgress === 1 && !steering && time >= hold &&
+      const idle = spinEnabled && !focused && returnProgress === 1 && !steering && time >= hold &&
         !document.querySelector('dialog[open]') && !session.pending &&
         !$('sun-pin').matches(':hover, :focus-visible') && !$('remnants').matches(':hover, :focus-within')
       idleSeconds = idle ? idleSeconds + dt : 0
@@ -1302,20 +1324,10 @@ function start(data) {
       if (!focused) pan.z = diskDepth() + depthOffset
       turn.copy(root.quaternion).invert()
       if (spin) {
-        // Move the disk and its catalogue together about local Z. In a
-        // close-up translate the camera by the exact host displacement,
-        // leaving the much smaller orbital frame and its controls alone.
-        if (focused) position.copy(focused.point).applyQuaternion(root.quaternion)
+        // Move the disk and its catalogue together about local Z.
         const step = spin * dt
         rotation.multiply(diskTurn.setFromAxisAngle(axis, step)).normalize()
         root.quaternion.multiply(diskTurn).normalize()
-        if (focused) {
-          center.sub(position)
-          center.add(position.copy(focused.point).applyQuaternion(root.quaternion))
-          if (returnScale > 1) {
-            returnPan.applyQuaternion(diskTurn.copy(root.quaternion).multiply(turn))
-          }
-        }
         sky.rotation.z += step * overviewWeight(base / distance)
       }
       root.quaternion.slerp(rotation, response)
@@ -1396,6 +1408,7 @@ function start(data) {
       ? closeUpScale(true, distance, camera.aspect, galaxy.unit) : 0, view, time, motionPreference.matches)
     showTour(flight ? null : focused)
     systemNav()
+    spinControls.hidden = !!focused || !!flight
     const forming = focused?.mode === 'birth'
     $('skip').hidden = !!flight || !forming
     $('results-button').hidden = !!flight || !focused?.event
