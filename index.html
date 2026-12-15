@@ -18,6 +18,10 @@
         <svg viewBox="0 0 24 24"><path d="M3 8h18l-4-4M21 16H3l4 4" /></svg>
       </button>
       <div class="tools">
+        <button id="featured" aria-label="Featured systems" title="Featured systems" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24"><path d="M10 3Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 3Z M19 2V8M16 5H22"/></svg>
+          <span>Featured</span>
+        </button>
         <button id="search" title="Search both galaxies (/)" aria-label="Search stars and planets">
           <svg viewBox="0 0 24 24">
             <circle cx="10" cy="10" r="6.8" />
@@ -151,6 +155,11 @@
     </div>
     <footer>
       <div class="info">
+        <nav id="tour" aria-label="Featured systems" hidden>
+          <span></span>
+          <button id="previous-stop" aria-label="Previous featured system"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+          <button id="next-stop" aria-label="Next featured system"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+        </nav>
         <small id="kind">SPIRAL GALAXY</small>
         <div id="name">Andromeda</div>
         <div id="details" hidden></div>
@@ -212,6 +221,14 @@
         >Controls
       </button>
     </footer>
+    <dialog id="collection" aria-labelledby="collection-title">
+      <div class="tip-bar">
+        <h2 id="collection-title">Featured systems</h2>
+        <button id="close-collection" aria-label="Close featured systems">×</button>
+      </div>
+      <div id="stops"></div>
+      <p>Based on observations. Sizes, spacing and motion are illustrative.</p>
+    </dialog>
     <dialog id="atlas" aria-label="Search both galaxies">
       <div class="search-line">
         <svg viewBox="0 0 24 24">
@@ -302,6 +319,7 @@
         <a href="/sources.txt" target="_blank" rel="noopener">Data and image credits</a>
       </p>
       <p>
+        Open Featured to visit unusual systems. Use the arrows on the information card to move between them.
         Visit Canopus to discover simulated planets. Search for them by name after visiting.
         For exploration, about half the stars without a known system get simulated planets.
         All Andromeda planets here are simulated. Exoplanet surfaces and spins are illustrations.

@@ -13,7 +13,7 @@ export function available(star, world, time) {
 }
 
 export function canTransform(star) {
-  return !!star?.id && !star.core && star.mode === 'star' && !star.event && star.classification?.type !== 'Pulsar'
+  return !!star?.id && !star.core && !star.feature && star.mode === 'star' && !star.event && star.classification?.type !== 'Pulsar'
 }
 
 export function experimentNote(star) {

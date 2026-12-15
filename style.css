@@ -284,6 +284,69 @@ header {
   background: #01061196;
   backdrop-filter: blur(6px);
 }
+#featured svg { color: #ffd297 }
+#collection {
+  width: min(490px, 94vw);
+  padding: 18px;
+  background: #090f20f7;
+}
+#collection::backdrop { background: #01061196; backdrop-filter: blur(6px) }
+#collection h2 { font-size: 20px; font-weight: 500; margin: 0 6px }
+#close-collection { padding: 0; font-size: 22px; min-width: 36px; height: 36px }
+#stops { margin: 12px 0; overflow: auto; max-height: 60dvh; scrollbar-width: thin }
+#stops button {
+  width: 100%;
+  min-height: 54px;
+  height: auto;
+  padding: 10px 14px;
+  border-color: transparent;
+  border-radius: 12px;
+  background: transparent;
+  backdrop-filter: none;
+  outline-offset: -2px;
+  text-align: left;
+}
+#stops button:hover, #stops button[aria-current=true] { background: #86cfff20 }
+#stops button::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  flex: none;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--tint);
+  box-shadow: 0 0 14px var(--tint);
+}
+#stops strong { font-weight: 500 }
+#stops span { margin-left: auto; text-align: right; font-size: 12px; color: #b8cbe3 }
+#collection p { margin: 0 6px; color: #afc4de; font-size: 12px; line-height: 1.5 }
+#tour {
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+  color: #ffe1b9;
+  gap: 6px;
+  margin-bottom: 12px;
+  max-width: 250px;
+  pointer-events: auto;
+}
+#tour span { margin-right: auto; white-space: pre }
+.info:has(#tour:not([hidden])) { width: 286px }
+#tour button { height: 34px; min-width: 34px; padding: 0 }
+#tour svg { width: 16px }
+@media (max-width: 915px), (min-width: 1041px) and (max-width: 1170px), (max-height: 545px) {
+  #featured span { display: none }
+  #featured { padding: 0 }
+}
+@media (max-width: 910px) {
+  #tips span, #camera span { display: none }
+  #tips, #camera { padding: 0 }
+}
+@media (max-width: 380px) {
+  header .tools { gap: 2px }
+  header .tools button { min-width: 31px }
+  header #switch { padding: 0 6px; font-size: 11px }
+}
 .search-line,
 .filters,
 #results [role='option'] {
@@ -1200,6 +1263,20 @@ body.clean canvas:not(#skeleton) {
 @media (pointer: coarse) {
   #worlds { scrollbar-width: none }
   #spin-rate { height: 40px }
+}
+@media (max-width: 590px) and (min-height: 546px) {
+  .info:has(#tour:not([hidden])) {
+    max-height: max(150px, calc(47dvh - 120px));
+    overflow-y: auto;
+    pointer-events: auto;
+  }
+  #tour { margin-bottom: 6px; gap: 4px }
+  #tour button { height: 32px; min-width: 32px }
+  #tour:not([hidden]) ~ #kind { font-size: 9px; letter-spacing: .07em }
+  #tour:not([hidden]) ~ #name { font-size: 21px }
+  #tour:not([hidden]) ~ #details { font-size: 11px; margin-top: 4px }
+  #tour:not([hidden]) ~ #inspector { margin-top: 6px }
+  .info:has(#tour:not([hidden])):has([aria-expanded=false]) #details { display: block }
 }
 
 #hand-cursor {

@@ -67,8 +67,30 @@ Eight unmodified 2K planet maps from Solar System Scope, licensed under Creative
 https://www.solarsystemscope.com/textures/
 https://creativecommons.org/licenses/by/4.0/
 
+Featured systems
+The seven destinations use existing atlas entries. These are illustrations of observed systems at a particular stage. Only selected companions are shown. Viewing angles, phases, stellar colours, sizes, spacing and gas flows are illustrative.
+
+Kepler-16 and Kepler-47 use published binary periods and mass ratios. The planets orbit the combined mass at the stellar barycentre. The display resolves the two stars on a separate relative orbit. Light and gravity from the individual stars are approximated by one central source for the planets.
+https://arxiv.org/abs/1109.3432
+https://arxiv.org/abs/1208.5489
+https://arxiv.org/abs/2212.05797
+
+Alpha Centauri A and B follow an eccentric orbit with a period of about 80 years. Proxima's much wider path is strongly compressed, so it appears almost stationary. Visit Proxima separately to see its planets.
+https://academic.oup.com/mnras/article/516/2/2864/6678571
+https://arxiv.org/abs/1611.03495
+
+Cygnus X-1 uses a distance of 2.22 kpc from radio astrometry. A stellar wind supplies the accretion disk. The orbit uses a 5.6-day period and approximate masses of 40.6 and 21.2 solar masses. The shadow and disk are enlarged.
+https://arxiv.org/abs/2102.09091
+https://arxiv.org/abs/2512.09645
+https://science.nasa.gov/svs/an-orrery-of-black-holes-and-their-companions/
+
+The gap in the disk of PDS 70 and the wake behind Betelgeuse's companion illustrate observations. The wake shape and companion mass ratio are illustrative. The disk remains in its current stage. The missing period of PDS 70 c is illustrated at twice that of b. TRAPPIST-1 e, f and g lie in the conventional habitable zone. This does not establish surface water or life.
+https://science.nasa.gov/asset/webb/protoplanetary-disk-around-dwarf-star-pds-70-vlt/
+https://science.nasa.gov/missions/hubble/nasa-hubble-helps-detect-wake-of-betelgeuses-elusive-companion-star/
+https://science.nasa.gov/asset/hubble/the-trappist-1-habitable-zone/
+
 Motion and appearance
-Each system has a shared orbital clock. The catalogue speed starts near one inner orbit per seven seconds, subject to a limit for fast moons. Spin advances by 0.1 day per second. Newtonian pair forces move the host, modelled planets and moons. The star’s offset from the centre of mass is scaled for visibility. Orbit guides show instantaneous Kepler ellipses. These are illustrations of possible motions and can diverge from published orbital fits. Catalogue systems retain their membership.
+Each system has a shared orbital clock. The catalogue speed starts near one inner orbit per 15 seconds, subject to limits for fast moons and stellar pairs. Spin advances by 0.1 day per second. Newtonian pair forces move the host, modelled planets and moons. The star’s offset from the centre of mass is scaled for visibility. Orbit guides show instantaneous Kepler ellipses. These are illustrations of possible motions and can diverge from published orbital fits. Catalogue systems retain their membership.
 
 With a usable stellar mass, a period can supply a missing semimajor axis or vice versa. If the reported axis differs by more than 2% from the period-based estimate, the model uses the estimate and displays both. Limits and projected separations are excluded from the calculation. Missing or limited eccentricities start at zero. Missing host masses and incomplete orbits give illustrative paths. Planets without usable mass act as test particles. Minimum and estimated masses are proxies. The display compresses spacing, sizes and large radial excursions.
 

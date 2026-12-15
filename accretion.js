@@ -53,7 +53,9 @@ export function openOrbits(star, system, time) {
   const host = system.host ?? star
   const bodies = [central(host)]
   const fastest = Math.min(...worlds.map((w) => w.elements.days ?? w.illustrativeDays))
-  const rate = Math.min(fastest / 7.25, ...worlds.filter((w) => w.moon).map((w) => w.moon.days * 1.5))
+  const pair = star.feature?.binary
+  const rate = Math.min(fastest / 15, pair ? pair.days / 8 : Infinity,
+    ...worlds.filter((w) => w.moon).map((w) => w.moon.days * 0.75))
   const n = { bodies, rate, last: time, elapsed: 0, tick: 0, changes: 0, speed: 1, illustrative: [] }
   for (const w of worlds) {
     w.rate = rate
@@ -89,7 +91,10 @@ export function advanceOrbits(system, time) {
     n.tick++
     step(n, system.host, n.tick / tickRate, n.rate / tickRate)
   }
-  fit(n, time)
+  // Keep integration deterministic. Sample the fitted orbits at display
+  // time, including at low speed where many frames share one physics tick.
+  const remainder = Math.max(0, n.elapsed - n.tick / tickRate)
+  fit(n, time, remainder * n.rate)
 }
 
 export function createNursery(host, worlds, unit, draw) {
@@ -265,7 +270,7 @@ function step(n, host, age, dt) {
   }
 }
 
-function fit(n, time) {
+function fit(n, time, ahead = 0) {
   const star = n.bodies[0]
   let mass = star.mass
   const offset = [0, 0, 0]
@@ -275,10 +280,11 @@ function fit(n, time) {
     const position = coords.map((k) => b[k] - centre[k])
     const velocity = coords.map((k) => b['v' + k] - centre['v' + k])
     mass += b.mass
-    for (const [i, k] of coords.entries()) offset[i] -= (b[k] - star[k]) * b.mass
+    for (const [i, k] of coords.entries())
+      offset[i] -= (b[k] - star[k] + ahead * (b['v' + k] - star['v' + k])) * b.mass
     if (b.detached) continue
     if (b.parent) {
-      b.parent.world.moon.position = position
+      b.parent.world.moon.position = position.map((x, i) => x + velocity[i] * ahead)
       continue
     }
     const w = b.world
@@ -297,7 +303,7 @@ function fit(n, time) {
       w.days = w.elements.days
       w.eccentricity = path.e
     }
-    w.phase = path.mean
+    w.phase = path.mean + path.rate * ahead
     w.basis = { x: path.x, y: path.y }
     w.tilt = Math.atan2(Math.hypot(path.h[0], path.h[1]), path.h[2])
     w.orbit = path.a * w.scaleAU

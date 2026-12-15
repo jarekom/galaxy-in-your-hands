@@ -69,7 +69,7 @@ test('a host with missing mass keeps a finite illustrative orbit with speed cont
   system.dynamics.speed = 4
   physics.advanceOrbits(system, 6)
   assert.equal(Object.fromEntries(planetRows(w, 6)).Orbit, 'Illustrative')
-  assert.ok(Math.abs(w.phase - start - (2 * Math.PI * 4) / 7.25) < 1e-10)
+  assert.ok(Math.abs(w.phase - start - (2 * Math.PI * 4) / 15) < 1e-10)
 })
 
 test('an atlas visit moves Earth visibly and lets the Sun and Moon respond without editing the catalogue', () => {
@@ -80,25 +80,42 @@ test('an atlas visit moves Earth visibly and lets the Sun and Moon respond witho
   const start = stateAt(earth, 5).position
   const moon = earth.moon.position.slice()
   const sunStart = [...system.dynamics.reflex]
-  physics.advanceOrbits(system, 7)
-  const end = stateAt(earth, 7).position
+  physics.advanceOrbits(system, 9)
+  const end = stateAt(earth, 9).position
   assert.ok(Math.hypot(...end.map((v, i) => v - start[i])) > 0.3)
   assert.notDeepEqual(earth.moon.position, moon)
   assert.notDeepEqual(system.dynamics.reflex, sunStart)
   assert.ok(system.dynamics.bodies.some((b) => b.parent?.world === earth && b.mass > 0))
   assert.deepEqual(sun.planets, original)
   assert.ok(system.worlds.every((w) => w.basis && Number.isFinite(w.elements.e)))
-  const rows = Object.fromEntries(planetRows(earth, 7))
+  const rows = Object.fromEntries(planetRows(earth, 9))
   assert.match(rows['Distance now'], /AU/)
   assert.equal(rows['Moon orbit'], '27.32 d')
   const rate = earth.rate
   system.dynamics.speed = 4
-  physics.advanceOrbits(system, 8)
+  physics.advanceOrbits(system, 10)
   assert.equal(earth.rate, rate * 4)
-  const before = stateAt(earth, 8)
+  const before = stateAt(earth, 10)
   const resumed = physics.openOrbits(sun, resolveSystem(sun), 100)
   physics.advanceOrbits(resumed, 100)
   assert.deepEqual(stateAt(resumed.worlds[2], 100), before)
+})
+
+test('sub-tick frames advance smoothly at quarter speed without changing the gravity steps', () => {
+  const star = { id: 'slow', mass: 1 }
+  star.planets = prepareWorlds(star, [{ name: 'b', au: 1, tilt: 0, eccentricity: 0 }])
+  const system = physics.openOrbits(star, resolveSystem(star), 0)
+  system.dynamics.speed = 0.25
+  const world = system.worlds[0]
+  let last = stateAt(world, 0).position
+  for (let i = 1; i <= 144; i++) {
+    physics.advanceOrbits(system, i / 144)
+    const position = stateAt(world, i / 144).position
+    const step = Math.hypot(...position.map((x, j) => x - last[j]))
+    assert.ok(Math.abs(step - 2 * Math.PI / (60 * 144)) < 1e-6)
+    last = position
+  }
+  assert.equal(system.dynamics.tick, 15)
 })
 
 test('a glancing encounter changes both trajectories, spin, size and volatile budgets while conserving momentum', () => {

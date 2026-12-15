@@ -6,6 +6,7 @@ import { destinations, findDestinations } from '../destinations.js'
 import { resolveSystem } from '../systems.js'
 import { canTransform } from '../session.js'
 import { objectFact, starLabel } from '../classification.js'
+import { binaryOffset } from '../companions.js'
 
 const read = (name) => JSON.parse(readFileSync(new URL('../public/' + name + '.json', import.meta.url)))
 const galaxies = buildCatalogue(read('andromeda'), read('hyg'), read('hosts'), read('variables'))
@@ -39,8 +40,44 @@ test('type queries agree with the catalogue and galaxy filters', () => {
   assert.equal(lookup('RR Lyrae').star.classification.variability, 'RR Lyrae')
   assert.equal(lookup('forming stars'), undefined)
   assert.equal(lookup('supernova remnants'), undefined)
-  assert.deepEqual(findDestinations(entries, 'black holes').map(e => e.star), galaxies.map(g => g.core))
-  assert.equal(lookup('black hole', MW).star, galaxies[1].core)
+  const cygnus = lookup('Cygnus X-1').star
+  assert.deepEqual(findDestinations(entries, 'black holes').map(e => e.star), [galaxies[0].core, cygnus, galaxies[1].core])
+  assert.equal(lookup('black hole', MW).star, cygnus)
+})
+
+test('featured stops reuse catalogue hosts and never draw random planets or start stellar events', () => {
+  const stops = findDestinations(entries, 'featured systems')
+  assert.equal(stops.length, 7)
+  assert.equal(new Set(stops.map(e => e.star.id)).size, stops.length)
+  for (const { star } of stops) {
+    assert.equal(lookup(star.feature.name).star, star)
+    assert.equal(resolveSystem(star).simulated, false)
+    assert.equal(canTransform(star), false)
+    assert.equal(objectFact(star), star.feature.fact)
+  }
+  assert.equal(lookup('triple star').star, lookup('HIP 71683').star)
+  assert.equal(lookup('Alpha Centauri B').star.feature, lookup('Alpha Centauri').star.feature)
+  assert.equal(lookup('HD 226868').star.pc, 2220)
+  assert.equal(lookup('PDS 70').star.mode, 'star')
+  assert.equal(findDestinations(entries, 'binary systems').length, 4)
+  const pair = lookup('Kepler-16').star
+  assert.ok(Math.abs(resolveSystem(pair).host.mass - 0.89225) < 1e-8)
+  assert.equal(pair.mass, 0.6897)
+  assert.ok(pair.planets[0].elements.au > 0.7)
+})
+
+test('stellar pairs orbit their common centre and repeat after one period', () => {
+  for (const name of ['Kepler-16', 'Kepler-47', 'Cygnus X-1', 'Alpha Centauri']) {
+    const star = lookup(name).star
+    const pair = star.feature.binary
+    const primary = pair.primary ?? star.mass
+    const start = binaryOffset(pair, star.mass, 0)
+    const midway = binaryOffset(pair, star.mass, 0.5)
+    const end = binaryOffset(pair, star.mass, 1)
+    assert.ok(Math.hypot(start.x - end.x, start.y - end.y) < 1e-10)
+    assert.ok(Math.hypot(start.x - midway.x, start.y - midway.y) > pair.separation)
+    assert.ok(Math.abs(primary * start.fraction - pair.secondary * (1 - start.fraction)) < 1e-10)
+  }
 })
 
 test('pulsar searches find observed neutron stars and preserve archive planets', () => {

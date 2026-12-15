@@ -420,7 +420,7 @@ export function createPlanets(detail = true, reduced = false) {
         }
     }
   }
-  function update(star, planets, time, view, unit, selected) {
+  function update(star, planets, time, view, unit, selected, visibility = 1) {
     encounter = null
     const { event } = star
     const age = time - star.start
@@ -464,7 +464,7 @@ export function createPlanets(detail = true, reduced = false) {
       const fragments = inView && !reduced && (pass ? pass.shedding : broken && elapsed >= 0 && elapsed < 3.5)
       planet.visible = size > 0 && (!event || ready)
       orbit.visible = (ready || (forming && !reduced && size > 0.3)) && !selected && !spec.escaping
-      orbit.material.opacity = 0.21 * T.MathUtils.smoothstep(size, 0.3, 1)
+      orbit.material.opacity = 0.21 * visibility * T.MathUtils.smoothstep(size, 0.3, 1)
       if (!planet.visible && !fragments) return
       const e = spec.elements.e
       const clock = event ? eventTime(event, time, spec.rate) : time
@@ -517,7 +517,7 @@ export function createPlanets(detail = true, reduced = false) {
       }
       const remaining = Math.min(pass?.size ?? 1, record?.remaining ?? 1)
       const loss = remaining < 1
-      planet.scale.setScalar(radius * size * remaining)
+      planet.scale.setScalar(radius * size * remaining * visibility)
       planet.rotation.set(Math.PI / 2 + (spec.rings ? -0.4 : 0.17), spinAngle(spec, time), tilt, 'ZXY')
       const stretch = reduced ? 0 : (pass?.stretch ?? 0)
       const { extension, tidalAxis } = planet.material.uniforms

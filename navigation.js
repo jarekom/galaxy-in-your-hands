@@ -1,5 +1,30 @@
 import { MathUtils } from 'three'
 
+// A camera can cross five orders of magnitude before any planets resolve.
+// Give the visible system its own stretch of time. Match the logarithmic
+// zoom velocity on either side of the transition to the wider star field.
+export function zoomLeg(near, far, boundary) {
+  const split = MathUtils.clamp(boundary, near, far)
+  const local = Math.log(split / near)
+  const field = Math.log(far / split)
+  const a = Math.min(2.1, 0.92 * Math.sqrt(local))
+  const b = Math.min(1.45, 0.5 * Math.sqrt(field))
+  const speed = a && b ? 1.6 * Math.min(local / a, field / b) : 0
+  return {
+    duration: a + b,
+    at(seconds) {
+      if (seconds <= 0) return near
+      if (seconds >= a + b) return far
+      if (seconds < a) {
+        const t = seconds / a
+        return near * Math.exp(t * t * (local * (3 - 2 * t) - a * speed * (1 - t)))
+      }
+      const t = (a + b - seconds) / b
+      return far * Math.exp(-t * t * (field * (3 - 2 * t) - b * speed * (1 - t)))
+    },
+  }
+}
+
 // Zoom is relative to each view. Convert through a single camera distance
 // so crossing a boundary consumes only the user's remaining zoom stroke.
 export function zoomLevels(base, unit, aspect, planet) {
