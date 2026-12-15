@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Watch systems recede as you leave and grow into view on approach. Flights between galaxies move more gradually, and planets move more smoothly at slow speeds.
+- Open Featured to fly between seven observed systems. Watch planets orbit two suns, visit all three stars of Alpha Centauri, see a black hole capture gas from a companion and explore the dusty disk around PDS 70.
 - Open your first planetary system faster, with the same level of surface detail on planets and moons.
 - Explore volcanic worlds with branching lava fissures and return to the same coastlines, craters and cloud patterns on each planet.
 - Watch the Sun and other stars rotate. Both galaxies turn with steadier starlight, slowing as you zoom in and pausing while you aim. Use Spin beside the zoom buttons to pause, resume or change speed.

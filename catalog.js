@@ -1,6 +1,7 @@
 import { Vector3, Color } from 'three'
 import { archiveWorld, prepareWorlds, solarWorlds } from './planet-data.js'
 import { appearance, classify } from './classification.js'
+import { linkFeatures } from './featured.js'
 
 import { m31, milkyWay } from './morphology.js'
 
@@ -177,6 +178,15 @@ export function milkyWayStars(hyg, hosts, variables = []) {
 export function buildCatalogue(andromeda, hyg, hosts, variables) {
   const m31Stars = andromedaStars(andromeda)
   const mwStars = milkyWayStars(hyg, hosts, variables)
+  linkFeatures(mwStars)
+  for (const s of mwStars) {
+    if (s.feature?.binary?.hole) {
+      // Keep the HYG sightline, updating only the distance from the Sun.
+      const sun = mwStars[0].point
+      s.pc = 2220
+      s.point.sub(sun).setLength(s.pc / (1000 * milkyWay.kpcPerUnit)).add(sun)
+    }
+  }
   // Approximate J2000 sightline from the XMM designation, projected like the other M31 targets.
   m31Stars.push({
     id: M31 + ':3xmm:J004301.4+413017', name: '3XMM J004301.4+413017',

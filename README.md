@@ -32,6 +32,10 @@ Connect the GitHub repository and select its default branch as the production br
 
 ## Search and fly
 
+Open **Featured** (the gold stars beside Search) to choose one of seven systems. Use the arrows above the object name to fly to the previous or next stop. Search also accepts **featured systems**, **binary stars** and **triple stars**. Select **Visit Proxima’s planets** in the Alpha Centauri overview to explore the red dwarf separately.
+
+These scenes illustrate observed systems at their current stage. Sizes, distances, orbital phases, gas flows and time scales are illustrative. The featured hosts stay available throughout the visit and are excluded from stellar experiments. Create star still starts a separate simulation.
+
 Press **/** or **Ctrl+K**, or click **Search**. Results span both galaxies. Narrow the results with the galaxy filters, then click a row or use the arrow keys and Enter. Try **M31-V1**, **PSO J010.3637+41.1696**, **Sirius**, **HIP 32349**, **Solar System**, **Saturn**, or **TRAPPIST-1 e**.
 
 Search by type with **red giants**, **white dwarfs**, **yellow stars**, **Cepheids** or **red supergiant candidates**. **Pulsars** or **neutron stars** finds six Milky Way pulsars and one X-ray pulsar in Andromeda. **Black holes** includes both galactic centres. **Forming stars** and **supernova remnants** reflect your current visit. The atlas shows up to 60 matches at a time.
@@ -110,7 +114,7 @@ Press **G** to cycle through known systems. Search for **Canopus** in the Milky 
 
 For variety, about half of catalogue stars without known systems get one to eight simulated planets. This is a design choice. Every planet shown in Andromeda is simulated. A created star starts with a seeded system. Known systems keep their catalogue membership.
 
-Use **Star details** to change orbital speed in a catalogue system. At 1×, Earth completes a year in about 30 seconds. The star, planets and modelled moons pull on one another. Orbit guides update as their paths change. Catalogue systems resume when revisited. Created systems keep evolving while you explore. Planet details shows modelled distance, period, eccentricity and tilt alongside available physical measurements. The lower-left caption retains reported values. Body sizes, spacing and stellar motion are compressed. Spins use a separate display clock so surfaces remain visible. See the [data sources and modelling assumptions](public/sources.txt).
+Use **Star details** to change orbital speed in a catalogue system. At 1×, Earth completes a year in about 62 seconds. The star, planets and modelled moons pull on one another. Orbit guides update as their paths change. Catalogue systems resume when revisited. Created systems keep evolving while you explore. Planet details shows modelled distance, period, eccentricity and tilt alongside available physical measurements. The lower-left caption retains reported values. Body sizes, spacing and stellar motion are compressed. Spins use a separate display clock so surfaces remain visible. See the [data sources and modelling assumptions](public/sources.txt).
 
 Use `?systems=off` to explore only catalogue systems or `?effects=low` to reduce surface detail, dust and debris. The two settings work independently.
 

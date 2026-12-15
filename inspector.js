@@ -126,7 +126,11 @@ export function createInspector() {
       ['Radius', value(star.solarRadii, 'R☉')],
       ['Temperature', value(star.temperature, 'K')],
     ]
-    if (n?.reflex && star.mass && n.bodies.some((b) => b.world && b.mass > 0)) {
+    if (star.binaryMass) {
+      items[0][0] = 'Primary mass'
+      items.push(['Companion mass', value(star.feature.binary.secondary, 'M☉')],
+        ['Binary period', value(star.feature.binary.days, 'd')])
+    } else if (n?.reflex && star.mass && n.bodies.some((b) => b.world && b.mass > 0)) {
       const km = Math.hypot(...n.reflex) * 149597870.7
       items.push(['From barycentre', number(km, 3).toLocaleString('en') + ' km'])
     }

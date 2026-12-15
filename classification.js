@@ -60,6 +60,7 @@ export function starType(star) {
 }
 
 export function starLabel(star) {
+  if (star.feature) return star.feature.kind + ' · Illustration'
   const type = starType(star)
   if (star.seed && !star.event) return star.classification.type + ' · ' + star.kind + ' · Simulation'
   if (star.event || star.source === 'Simulation') return type + ' · Simulation'
@@ -101,6 +102,7 @@ export function objectFact(star, world, simulatedCount = 0) {
   const name = star.name === 'Sun' ? 'the Sun' : star.name
   const subject = star.name === 'Sun' ? 'The Sun' : name
   if (world) return planetFact(star, world, name)
+  if (star.feature) return star.feature.fact
   const simulated = simulatedCount ? '  ·  ' + simulatedCount + ' simulated planet' + (simulatedCount === 1 ? '' : 's') : ''
   if (star.core)
     return (

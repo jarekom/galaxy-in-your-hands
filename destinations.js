@@ -41,6 +41,9 @@ category('Yellow dwarf', 'Yellow star', 'G dwarf')
 category('Pulsar', 'Neutron star', 'PSR')
 category('Main sequence star', 'Main sequence')
 category('Black hole', 'BH')
+category('Binary', 'Binary star', 'Double star', 'Binary system', 'Binaries')
+category('Triple star', 'Triple system')
+category('Featured', 'Featured system')
 category('Supernova remnant', 'supernova', 'SNR')
 category('Forming star', 'Protostar', 'Star forming')
 
@@ -49,7 +52,11 @@ function matchesCategory(entry, category) {
   if (category === 'Planet') return !!planet
   if (!star || planet) return false
   const type = starType(star)
-  if (category === 'Black hole') return star.mode === 'collapse'
+  const feature = star.feature
+  if (category === 'Black hole') return star.mode === 'collapse' || !!feature?.binary?.hole
+  if (category === 'Featured') return !!feature && star.name === (feature.host ?? feature.name)
+  if (category === 'Triple star') return !!feature?.binary?.triple && star.name === feature.host
+  if (category === 'Binary') return !!feature?.binary && !feature.binary.triple
   if (category === 'Star') return star.mode === 'star' || star.mode === 'birth'
   if (star.mode !== 'star') return type === category
   if (category === 'Variable star') return !!star.classification?.variability

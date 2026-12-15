@@ -2,9 +2,26 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
 import { buildCatalogue } from '../catalog.js'
-import { neighbours, overviewWeight, pullBack, zoomLevels } from '../navigation.js'
+import { neighbours, overviewWeight, pullBack, zoomLevels, zoomLeg } from '../navigation.js'
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-8)
+
+test('approach and departure each spend over a second inside the visible system', () => {
+  for (const unit of [0.0025, 0.06]) {
+    const { system, mapEntry } = zoomLevels(217, unit, 1.6)
+    const leg = zoomLeg(system, 350, mapEntry)
+    near(leg.at(0), system)
+    near(leg.at(leg.duration), 350)
+    assert.ok(leg.at(1.1) < mapEntry)
+    let previous = system
+    for (let t = 1 / 120; t <= leg.duration; t += 1 / 120) {
+      const next = leg.at(t)
+      assert.ok(next >= previous && next / previous < 1.1)
+      previous = next
+    }
+  }
+  near(zoomLeg(217, 217, 1).at(1), 217)
+})
 
 test('each pullback preserves the requested distance across galaxy and planet boundaries', () => {
   for (const galaxy of buildCatalogue([], [], [])) {

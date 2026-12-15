@@ -7,7 +7,7 @@ const earthsPerSun = 332946
 export const solarRadiusAU = 0.00465047
 
 export function eligible(star) {
-  if (star?.classification?.type === 'Pulsar') return false
+  if (star?.feature || star?.classification?.type === 'Pulsar') return false
   if (!star?.id || star.core || star.planets?.length || star.mode !== 'star' || star.event) return false
   return star.source === 'Simulation' || randomStream(version + 'include:' + star.id)() < 0.5
 }
@@ -218,5 +218,6 @@ export function resolveSystem(star, enabled = true) {
     return (star.system ??= createDiskSystem(star))
   if (enabled && (star.mode === 'birth' || star.event?.simulatedSystem || eligible(star)))
     return generate(star)
-  return { worlds: star.planets ?? [], simulated: false }
+  const host = star.binaryMass ? { mass: star.binaryMass } : undefined
+  return { worlds: star.planets ?? [], simulated: false, host }
 }
