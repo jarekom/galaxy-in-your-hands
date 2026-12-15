@@ -6,7 +6,8 @@
 - Open Featured to fly between seven observed systems. Watch planets orbit two suns, visit all three stars of Alpha Centauri, see a black hole capture gas from a companion and explore the dusty disk around PDS 70.
 - Open your first planetary system faster, with the same level of surface detail on planets and moons.
 - Explore volcanic worlds with branching lava fissures and return to the same coastlines, craters and cloud patterns on each planet.
-- Watch the Sun and other stars rotate. Both galaxies turn with steadier starlight, slowing as you zoom in and pausing while you aim. Use Spin beside the zoom buttons to pause, resume or change speed.
+- Watch the Sun and other stars rotate. On the galaxy map, use Spin beside the zoom buttons to pause, resume or change the speed of galaxy rotation. Rotation slows as you zoom in and pauses while you aim.
+- Use the arrows beside the destination cards when more planets or nearby stars are available than fit on screen. On a touchscreen, you can also swipe through the cards.
 - On phones and tablets, tap to visit a star or planet, drag to rotate, pinch to zoom and slide two fingers to pan. Use the back arrow to return to the system or galaxy.
 - See finer streams of hot gas and clearer arcs of light around both galactic centres and black holes you create.
 - Zoom into a system and hold one V sign for a second to trigger a supernova. Make a fist, open your palm and close it again within three seconds to create a black hole. One fist alone stops motion. Small movements while reopening your hand no longer turn the view or cancel the countdown.

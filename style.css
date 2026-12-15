@@ -384,7 +384,7 @@ header {
   gap: 6px;
 }
 .filters button,
-#worlds button {
+#worlds-cards button {
   height: 32px;
   padding: 0 13px;
   font-size: 12px;
@@ -462,15 +462,15 @@ header {
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
-  display: flex;
   z-index: 3;
   align-items: center;
+}
+#flight {
+  display: flex;
   background: #080e1edb;
   backdrop-filter: blur(14px);
   border: var(--line);
   border-radius: 24px;
-}
-#flight {
   top: calc(4.2vh + 64px);
   gap: 14px;
   padding: 11px 20px;
@@ -485,22 +485,53 @@ header {
 }
 #worlds {
   bottom: calc(5.4vh + 74px);
-  padding: 5px;
-  gap: 4px;
+  display: grid;
+  grid-template-columns: 32px minmax(0, max-content) 32px;
+  gap: 6px;
+  width: max-content;
   max-width: 94vw;
-  overflow: auto;
-  scrollbar-width: thin;
+  pointer-events: none;
 }
-#worlds > span {
+#worlds-scroll {
+  grid-column: 2;
+  grid-row: 1;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  pointer-events: auto;
+}
+#worlds-scroll::-webkit-scrollbar { display: none }
+#worlds-cards {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: max-content;
+  gap: 4px;
+  padding: 4px;
+}
+#worlds-cards > span {
   margin: 0 8px;
   color: var(--blue);
   white-space: nowrap;
   font-size: 12px;
 }
-#worlds button {
+#worlds-cards button {
   white-space: nowrap;
   flex-shrink: 0;
 }
+.worlds-arrow {
+  grid-row: 1;
+  min-width: 32px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  color: var(--blue);
+  pointer-events: auto;
+}
+#worlds-prev { grid-column: 1 }
+#worlds-next { grid-column: 3 }
+.worlds-arrow svg { width: 16px; height: 16px }
+.worlds-arrow:disabled { opacity: .4; cursor: default }
 #impact-view {
   position: fixed;
   top: calc(4.2vh + 68px);
@@ -1115,15 +1146,13 @@ dialog::backdrop {
 body.clean #player {
   visibility: hidden;
 }
-#preferences label,
-#guide label {
+#preferences label {
   display: flex;
   align-items: center;
   gap: 8px;
   cursor: pointer;
 }
-#remember,
-#auto-rotate {
+#remember {
   width: 18px;
   height: 18px;
   accent-color: #90e4d4;
@@ -1239,6 +1268,8 @@ body.clean canvas:not(#skeleton) {
   .info:has(#inspector:not([hidden])) { width: min(29vw, 246px); padding: 10px 12px 0 }
   .info:has(#inspector:not([hidden])) #name { font-size: 20px }
   .info:has(#inspector:not([hidden])) #details { font-size: 11px }
+}
+@media (min-width: 591px) and (max-height: 545px) {
   #worlds {
     top: 4.2vh;
     bottom: auto;
@@ -1261,7 +1292,6 @@ body.clean canvas:not(#skeleton) {
   #sun-pin:before { top: auto; bottom: -17px }
 }
 @media (pointer: coarse) {
-  #worlds { scrollbar-width: none }
   #spin-rate { height: 40px }
 }
 @media (max-width: 590px) and (min-height: 546px) {

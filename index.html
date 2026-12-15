@@ -122,14 +122,22 @@
     <div id="target" hidden><span></span></div>
     <div id="remnants"></div>
     <button id="sun-pin" hidden>Solar System</button>
-    <nav id="worlds" aria-label="System destinations" hidden></nav>
+    <nav id="worlds" aria-label="System destinations" hidden>
+      <button id="worlds-prev" class="worlds-arrow" aria-label="Scroll destinations left" aria-controls="worlds-scroll" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6" /></svg>
+      </button>
+      <div id="worlds-scroll"><div id="worlds-cards"></div></div>
+      <button id="worlds-next" class="worlds-arrow" aria-label="Scroll destinations right" aria-controls="worlds-scroll" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
+      </button>
+    </nav>
     <aside id="impact-view" aria-label="Close encounter" hidden><span></span></aside>
     <aside id="flight" hidden role="status"><span></span><progress max="1" value="0"></progress></aside>
     <div class="zoom">
       <button id="plus" title="Zoom in" aria-label="Zoom in">+</button>
       <span id="level">1.0×</span>
       <button id="minus" title="Zoom out" aria-label="Zoom out">−</button>
-      <div class="spin" role="group" aria-label="Galaxy rotation">
+      <div id="galaxy-spin" class="spin" role="group" aria-label="Galaxy rotation">
         <button id="spin" title="Pause galaxy spin" aria-label="Pause galaxy spin">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M20.5 9A9 9 0 1 0 21 15M21 4v6h-6" />
@@ -275,9 +283,8 @@
       <h2>Controls</h2>
       <button id="changes-toggle" aria-controls="changes" aria-expanded="false">What’s new</button>
       <section id="changes" hidden aria-label="Release history"></section>
-      <label><input id="auto-rotate" type="checkbox" /> Slowly rotate galaxies when idle</label>
       <p>
-        Use Spin beside the zoom buttons to pause or resume at any distance.
+        Use Spin beside the zoom buttons to pause or resume rotation on the galaxy map.
         Tap the speed below it to cycle through 1×, 2× and ½×. Spin slows as you zoom in and pauses while you aim.
       </p>
       <p>
