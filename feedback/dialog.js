@@ -245,7 +245,7 @@ export function setupFeedback() {
         renderDrafts()
         get('draft-heading').focus()
       })
-      remove.disabled = Boolean(busy)
+      remove.disabled = busy === 'submit'
       remove.setAttribute('aria-label', 'Remove ' + draft.title)
       heading.append(remove)
     }
@@ -329,13 +329,13 @@ export function setupFeedback() {
         if (error.transcript) clip = undefined
         reviewFailed = true
         announce(error.message, 'error')
-        input.focus()
       }
     } finally {
       if (operation?.signal === signal) {
         busy = ''
         operation = undefined
         updateControls()
+        if (!signal.aborted && panel.hidden) input.focus()
       }
     }
   }
@@ -464,7 +464,6 @@ export function setupFeedback() {
         reviewFailed = false
         panel.hidden = true
         get('input').hidden = false
-        input.focus()
       }
     } catch (error) {
       if (error.uncertain) items.forEach(draft => { if (!draft.sent) draft.pending = true })
@@ -475,6 +474,7 @@ export function setupFeedback() {
       busy = ''
       operation = undefined
       renderDrafts()
+      if (panel.hidden) input.focus()
     }
   }
 
