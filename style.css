@@ -1149,14 +1149,13 @@ dialog::backdrop {
 #feedback a { color: var(--blue); }
 #feedback button:disabled { cursor: default; opacity: .52; }
 #feedback-status {
-  border-inline-start: 2px solid #9acfff;
-  padding: 8px 10px;
-  background: #85c0ff13;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: #17243b;
   color: #d7e7ff;
 }
 #feedback-status[data-tone=error] {
-  border-color: #ffbe86;
-  background: #ffb17c16;
+  background: #3b2c2f;
   color: #ffe0c6;
 }
 .feedback-primary { background: #2a5279; border-color: #8bcaff94; }
@@ -1181,6 +1180,21 @@ dialog::backdrop {
   margin-top: 10px;
 }
 .feedback-card-heading h4 { margin: 0; }
+#feedback .feedback-kind-correction {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-top: 6px;
+}
+#feedback .feedback-kind-correction[hidden] { display: none; }
+#feedback .feedback-kind-correction button {
+  min-height: 32px;
+  padding: 0 4px;
+  background: transparent;
+  border-color: transparent;
+  color: var(--blue);
+}
 .feedback-links {
   display: flex;
   gap: 5px 12px;
@@ -1191,6 +1205,34 @@ dialog::backdrop {
 }
 #feedback-record.active { color: #ffd0d3; border-color: #ffa4ad99; }
 #feedback-receipts { padding-inline-start: 20px; }
+#feedback.feedback-complete .feedback-heading { justify-content: flex-end; }
+#feedback-success {
+  margin-top: 0;
+  padding: 12px 4px 22px;
+  text-align: center;
+}
+.feedback-success-mark {
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  margin-inline: auto;
+  border-radius: 50%;
+  background: #21413d;
+  color: #c6f6e0;
+  font-size: 35px;
+  line-height: 1;
+}
+#feedback-success-title { margin: 15px 0 0; font-size: clamp(1.35rem, 5vw, 1.8rem); }
+#feedback-success p { color: #bfcee1; }
+#feedback-success #feedback-receipts {
+  padding: 0;
+  margin: 12px 0 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+#feedback-success #feedback-receipts li + li { margin-top: 6px; }
+#feedback-another { margin-top: 20px; }
 #preferences {
   width: min(440px, 94vw);
 }

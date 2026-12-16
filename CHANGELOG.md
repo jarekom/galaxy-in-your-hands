@@ -3,7 +3,7 @@
 ## Unreleased
 
 - The atlas is now called SkyGrab. Its new address is skygrab.pages.dev. A spiral galaxy marks the browser tab and Home Screen shortcut.
-- Report a bug or request a feature from Feedback. Type or record your report, check for related issues, and send it to GitHub. If the automated check is unavailable, you can send typed feedback directly for maintainer review.
+- Type or record feedback, check for related issues, and send it to GitHub. The check can suggest a different report type, and the thank-you screen links to what you sent. If the check is unavailable, you can send typed feedback directly for maintainer review.
 - Watch systems recede as you leave and grow into view on approach. Flights between galaxies move more gradually, and planets move more smoothly at slow speeds.
 - Open Featured to fly between seven observed systems. Watch planets orbit two suns, visit all three stars of Alpha Centauri, see a black hole capture gas from a companion and explore the dusty disk around PDS 70.
 - Open your first planetary system faster, with the same level of surface detail on planets and moons.

@@ -3,6 +3,7 @@ import { encodeRecording, recordFeedback } from './recording.js'
 
 const route = '/api/feedback'
 const captions = { ready: 'Ready to submit', review: 'Review suggested', 'likely-closed': 'Likely to be closed' }
+const reportTypes = { bug: 'Bug', feature: 'Feature request' }
 const manualReason = 'A maintainer will review this report.'
 let turnstileLoader
 
@@ -99,6 +100,7 @@ export function setupFeedback() {
   const dialog = document.getElementById('feedback')
   const status = get('status')
   const input = get('text')
+  const inputPanel = get('input')
   const kind = get('kind')
   const record = get('record')
   const timer = get('timer')
@@ -111,6 +113,8 @@ export function setupFeedback() {
   const copy = get('copy')
   const publicNote = get('public')
   const receipts = get('receipts')
+  const success = get('success')
+  const another = get('another')
   const supportsVoice = Boolean(navigator.mediaDevices?.getUserMedia && window.MediaRecorder &&
     window.AudioContext && window.OfflineAudioContext)
   let config, busy = '', capture, operation, recording, clip, session = 0
@@ -217,10 +221,42 @@ export function setupFeedback() {
   }
 
   function inPanel() {
-    get('input').hidden = true
+    inputPanel.hidden = true
     panel.hidden = false
     renderDrafts()
     get('draft-heading').focus()
+  }
+
+  function showSuccess() {
+    inputPanel.hidden = true
+    panel.hidden = true
+    success.hidden = false
+    dialog.classList.add('feedback-complete')
+    dialog.setAttribute('aria-labelledby', 'feedback-success-title')
+    get('title').hidden = true
+    success.querySelector('p').textContent = receipts.childElementCount === 1
+      ? 'Your report is on GitHub.' : 'Your reports are on GitHub.'
+    success.insertBefore(receipts, another)
+    announce()
+    get('success-title').focus()
+  }
+
+  function startAnother() {
+    drafts = []
+    clip = undefined
+    reviewFailed = submitFailed = false
+    input.value = ''
+    kind.querySelector('input[value=bug]').checked = true
+    receipts.replaceChildren()
+    receipts.hidden = true
+    dialog.append(receipts)
+    success.hidden = true
+    get('title').hidden = false
+    dialog.classList.remove('feedback-complete')
+    dialog.setAttribute('aria-labelledby', 'feedback-title')
+    inputPanel.hidden = false
+    renderDrafts()
+    if (dialog.open) input.focus()
   }
 
   function newDraft(value) {
@@ -253,7 +289,18 @@ export function setupFeedback() {
   function renderDraft(draft, removable) {
     const card = node('article', '', 'feedback-draft')
     const heading = node('div', '', 'feedback-card-heading')
-    heading.append(node('h4', draft.kind === 'bug' ? 'Bug' : 'Feature request'))
+    const type = node('h4')
+    heading.append(type)
+    const correction = node('p', '', 'feedback-note feedback-kind-correction')
+    if (draft.originalKind && draft.kind !== draft.originalKind) {
+      const original = draft.originalKind
+      const keepType = actionButton('Keep as a ' + reportTypes[original].toLowerCase(), () => {
+        edit('kind', original)
+        title.focus()
+      })
+      keepType.disabled = busy === 'submit' || Boolean(draft.pending)
+      correction.append(document.createTextNode('Changed from ' + reportTypes[original].toLowerCase() + '.'), keepType)
+    }
     if (removable && !draft.pending) {
       const remove = actionButton('Remove', () => {
         drafts = drafts.filter(item => item !== draft)
@@ -293,9 +340,15 @@ export function setupFeedback() {
       links.hidden = !links.childElementCount
     }
 
+    function showType() {
+      type.textContent = reportTypes[draft.kind]
+      correction.hidden = !correction.childElementCount || draft.kind === draft.originalKind
+    }
+
     function edit(name, value) {
       if (draft[name] === value) return
       draft[name] = value
+      showType()
       draft.error = undefined
       result.hidden = true
       if (draft.receipt) {
@@ -307,8 +360,9 @@ export function setupFeedback() {
 
     title.oninput = () => edit('title', title.value)
     description.oninput = () => edit('body', description.value)
+    showType()
     showAdvice()
-    card.append(heading, verdict, reason, links, field('Title', title), field('Description', description), result)
+    card.append(heading, correction, verdict, reason, links, field('Title', title), field('Description', description), result)
     return card
   }
 
@@ -325,15 +379,16 @@ export function setupFeedback() {
     busy = 'review'
     updateControls()
     const original = input.value.trim()
+    const originalKind = reportKind()
     const keepTranscript = transcript => {
       if (transcript) input.value = [original, transcript].filter(Boolean).join('\n\n').slice(0, maxFeedbackLength)
     }
     try {
-      const output = await send('review', { kind: reportKind(), text: original, audio }, signal)
+      const output = await send('review', { kind: originalKind, text: original, audio }, signal)
       signal.throwIfAborted()
       keepTranscript(output.transcript)
       if (!Array.isArray(output.drafts) || !output.drafts.length) throw new Error('The automated check returned no reports. Try again or send without AI.')
-      drafts = output.drafts.map(newDraft)
+      drafts = output.drafts.map(draft => newDraft({ ...draft, originalKind }))
       clip = undefined
       reviewFailed = submitFailed = false
       announce(drafts.length > 1 ? 'This feedback describes separate reports. Remove any you don’t want to send.' : '')
@@ -431,6 +486,7 @@ export function setupFeedback() {
   kind.onchange = updateControls
   manual.onclick = directReport
   copy.onclick = () => copyReports(remaining())
+  another.onclick = startAnother
 
   submit.onclick = () => sendReports(remaining())
   async function sendReports(items) {
@@ -470,16 +526,10 @@ export function setupFeedback() {
         added += 1
       }
       submitFailed = remaining().length > 0
-      announce(submitFailed
-        ? (added ? added + ' sent. ' : '') + 'Some feedback could not be sent. Check the message on each report.'
-        : added === 1 ? 'Your feedback was sent.' : 'Your ' + added + ' reports were sent.', submitFailed ? 'error' : '')
-      if (submitFailed) inPanel()
-      else {
-        input.value = ''
-        reviewFailed = false
-        panel.hidden = true
-        get('input').hidden = false
-      }
+      if (submitFailed) {
+        announce((added ? added + ' sent. ' : '') + 'Some feedback could not be sent. Check the message on each report.', 'error')
+        inPanel()
+      } else showSuccess()
     } catch (error) {
       if (error.uncertain) items.forEach(draft => { if (!draft.sent) draft.pending = true })
       submitFailed = true
@@ -489,11 +539,12 @@ export function setupFeedback() {
       busy = ''
       operation = undefined
       renderDrafts()
-      if (panel.hidden) input.focus()
+      if (panel.hidden && success.hidden) input.focus()
     }
   }
 
   opener.onclick = async () => {
+    if (!success.hidden) startAnother()
     dialog.showModal()
     const opening = ++session
     connecting = true

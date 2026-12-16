@@ -176,3 +176,31 @@ test('a rejected issue in a batch does not undo a successful issue or duplicate 
   assert.match(second.results[1].url, /\/52$/)
   assert.deepEqual(calls, ['First issue', 'Another issue', 'Another issue'])
 })
+
+test('review can change the selected report type and flag cited overlap for triage', async t => {
+  const { env } = fakeEnvironment(t, (_model, { messages }) => {
+    assert.equal(JSON.parse(messages[1].content).kind, 'bug')
+    return { response: JSON.stringify({ drafts: [{
+      kind: 'feature', title: 'Customize destination card size',
+      body: 'Add an option to change the size of destination cards.',
+      verdict: 'ready', relation: 'none', refs: ['#21'],
+    }] }) }
+  })
+  const issues = []
+  fakeGitHub(t, fields => {
+    issues.push(fields)
+    return Response.json({ number: 53, labels: fields.labels })
+  })
+  const review = await (await call(env, 'review', {
+    kind: 'bug', text: 'Add an option to change the size of destination cards.',
+  })).json()
+  const [report] = review.drafts
+  assert.equal(report.kind, 'feature')
+  assert.equal(report.verdict, 'review')
+  assert.match(report.references[0].url, /\/issues\/21$/)
+  const response = await call(env, 'submit', {
+    confirmPublic: true, drafts: [{ ...report, id: crypto.randomUUID() }],
+  })
+  assert.equal(response.status, 200)
+  assert.deepEqual(issues[0].labels, ['public-feedback', 'needs-triage', 'feature-request'])
+})
