@@ -44,6 +44,12 @@ function setupFeedback() {
   const get = suffix => document.getElementById('feedback-' + suffix)
   const opener = document.getElementById('open-feedback')
   const dialog = document.getElementById('feedback')
+  const gate = get('gate')
+  const gateStatus = get('gate-status')
+  const gateWidget = get('gate-widget')
+  const gateProgress = get('gate-progress')
+  const gateRetry = get('gate-retry')
+  const gateManual = get('gate-manual')
   const status = get('status')
   const input = get('text')
   const inputPanel = get('input')
@@ -67,11 +73,13 @@ function setupFeedback() {
   const verification = get('verification')
   const supportsVoice = Boolean(navigator.mediaDevices?.getUserMedia && window.MediaRecorder &&
     window.AudioContext && window.OfflineAudioContext)
-  let config, busy = '', capture, operation, recording, clip, session = 0
-  let connecting = false, reviewFailed = false, submitFailed = false, verificationBlocked = false
+  let config, busy = '', capture, operation, recording, clip, gateControl
+  let reviewFailed = false, submitFailed = false, verificationBlocked = false
   let progressSignal, progressTimer, retryVerification
-  let configRequest, configRequestedAt, submissionVerification
+  let configRequest, configRequestedAt, grant
   let drafts = []
+  const reserveDraftIds = () => Array.from({ length: maxFeedbackDrafts }, () => crypto.randomUUID())
+  let draftIds = reserveDraftIds()
 
   function announce(message, tone) {
     status.hidden = !message
@@ -130,9 +138,9 @@ function setupFeedback() {
     get('prompt').textContent = reportKind() === 'bug' ? 'What went wrong?' : 'What would you like SkyGrab to do?'
     manual.hidden = !reviewFailed || !canSubmit()
     manual.disabled = waiting
-    review.textContent = connecting ? 'Connecting…' : busy === 'review' ? 'Checking feedback…'
+    review.textContent = busy === 'review' ? 'Checking feedback…'
       : busy === 'submit' ? 'Sending…' : canReview() ? 'Check feedback' : deliveryLabel()
-    review.disabled = waiting || connecting
+    review.disabled = waiting
     review.hidden = Boolean(clip && canReview() && !input.value.trim() && !waiting)
     record.hidden = !canRecord
     record.disabled = waiting && busy !== 'recording'
@@ -146,7 +154,7 @@ function setupFeedback() {
       : reports.length > 1 ? (canSubmit() ? 'Send ' + reports.length + ' reports' : 'Copy feedback')
       : deliveryLabel()
     submit.toggleAttribute('data-caution', caution)
-    submit.disabled = waiting || connecting || !reports.length
+    submit.disabled = waiting || !reports.length
     submit.hidden = !canSubmit() && reports.some(draft => draft.pending)
     copy.hidden = !submitFailed || (!canSubmit() && !config?.manualIssueUrl && !submit.hidden)
     copy.disabled = waiting
@@ -178,29 +186,54 @@ function setupFeedback() {
     return request
   }
 
-  async function send(action, data, signal) {
-    retryVerification = undefined
-    startProgress(signal)
-    async function verify() {
-      cancelCheck.hidden = false
-      const token = await verifyFeedback(verification, config.siteKey, 'feedback_' + action, signal, step => {
+  async function authorize(container, signal, showStep) {
+    const token = await verifyFeedback(container, config.siteKey, 'feedback_start', signal, showStep)
+    signal.throwIfAborted()
+    let result
+    try {
+      const response = await fetch(route, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'authorize', token, draftIds }),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]),
+      })
+      if (response.ok) result = await response.json()
+    } catch {
+      signal.throwIfAborted()
+    }
+    signal.throwIfAborted()
+    if (typeof result?.feedbackPass !== 'string' || !(result.expiresInMs > 0)) {
+      throw new VerificationError('SkyGrab couldn’t confirm your verification.')
+    }
+    grant = { pass: result.feedbackPass, expiresAt: performance.now() + result.expiresInMs }
+  }
+
+  const passIsFresh = (buffer = 0) => grant?.expiresAt > performance.now() + buffer
+
+  async function verifyInForm(signal) {
+    cancelCheck.hidden = false
+    try {
+      await authorize(verification, signal, step => {
         announce(verificationMessages[step])
         if (step === 'interaction') requestAnimationFrame(() => {
           if (progressSignal === signal && !cancelCheck.hidden) verification.scrollIntoView({ block: 'nearest' })
         })
       })
-      signal.throwIfAborted()
+    } finally {
       cancelCheck.hidden = true
-      return { token }
     }
-    async function post(authorization) {
+  }
+
+  async function send(action, data, signal) {
+    retryVerification = undefined
+    startProgress(signal)
+    async function post() {
       announce(action === 'submit' ? 'Submitting your feedback…'
         : data.audio ? 'Transcribing and reviewing your recording…' : 'Checking for related reports…')
       let response
       try {
         response = await fetch(route, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...data, ...authorization, action }),
+          body: JSON.stringify({ ...data, feedbackPass: grant.pass, action }),
           signal: AbortSignal.any([signal, AbortSignal.timeout(50_000)]),
         })
       } catch (error) {
@@ -215,12 +248,12 @@ function setupFeedback() {
       return { response, dataOut }
     }
     try {
-      const grant = submissionVerification
-      const pass = action === 'submit' && grant && data.drafts.every(draft => grant.ids.includes(draft.id)) && grant.pass
-      let result = await post(pass ? { submissionPass: pass } : await verify())
-      if (pass && result.dataOut.error?.code === 'submission_verification_required') {
-        submissionVerification = undefined
-        result = await post(await verify())
+      if (!passIsFresh()) await verifyInForm(signal)
+      let result = await post()
+      if (result.dataOut.error?.code === 'feedback_verification_required') {
+        grant = undefined
+        await verifyInForm(signal)
+        result = await post()
       }
       const { response, dataOut } = result
       if (response.ok) return dataOut
@@ -232,7 +265,6 @@ function setupFeedback() {
           ? 'Feedback is receiving too many requests. Try again in about a minute.'
           : 'Feedback is temporarily unavailable. Keep your draft and try again.'))
       failure.transcript = dataOut.transcript
-      failure.submissionPass = dataOut.submissionPass
       failure.uncertain = action === 'submit' && !dataOut.error && response.status >= 500
       throw failure
     } finally {
@@ -264,7 +296,8 @@ function setupFeedback() {
   function startAnother() {
     drafts = []
     clip = undefined
-    submissionVerification = undefined
+    grant = undefined
+    draftIds = reserveDraftIds()
     reviewFailed = submitFailed = false
     input.value = ''
     kind.querySelector('input[value=bug]').checked = true
@@ -286,7 +319,7 @@ function setupFeedback() {
 
   function manualDraft(body = '') {
     const firstLine = body.trim().split(/\n|(?<=[.!?])\s/u, 1)[0]
-    return newDraft({ kind: reportKind(), title: firstLine.slice(0, maxFeedbackTitle), body }, submissionVerification?.ids[0])
+    return newDraft({ kind: reportKind(), title: firstLine.slice(0, maxFeedbackTitle), body }, draftIds[0])
   }
 
   async function copyReports(reports) {
@@ -401,18 +434,12 @@ function setupFeedback() {
     updateControls()
     const original = input.value.trim()
     const originalKind = reportKind()
-    const draftIds = Array.from({ length: maxFeedbackDrafts }, () => crypto.randomUUID())
-    submissionVerification = undefined
-    const keepVerification = pass => {
-      if (typeof pass === 'string' && pass) submissionVerification = { pass, ids: draftIds }
-    }
     const keepTranscript = transcript => {
       if (transcript) input.value = [original, transcript].filter(Boolean).join('\n\n').slice(0, maxFeedbackLength)
     }
     try {
-      const output = await send('review', { kind: originalKind, text: original, audio, draftIds }, signal)
+      const output = await send('review', { kind: originalKind, text: original, audio }, signal)
       signal.throwIfAborted()
-      keepVerification(output.submissionPass)
       keepTranscript(output.transcript)
       if (!Array.isArray(output.drafts) || !output.drafts.length) throw new Error('The automated check returned no reports. Try again or send without AI.')
       drafts = output.drafts.map((draft, index) => newDraft({ ...draft, originalKind }, draftIds[index]))
@@ -422,7 +449,6 @@ function setupFeedback() {
       inPanel()
     } catch (error) {
       if (!signal.aborted) {
-        keepVerification(error.submissionPass)
         keepTranscript(error.transcript)
         if (error.transcript) clip = undefined
         reviewFailed = true
@@ -438,9 +464,32 @@ function setupFeedback() {
     }
   }
 
+  async function renewBeforeRecording() {
+    operation = new AbortController()
+    const signal = operation.signal
+    busy = 'verification'
+    startProgress(signal)
+    updateControls()
+    try {
+      await verifyInForm(signal)
+      announce('Verified. Select Record voice to start.')
+    } catch (error) {
+      if (!signal.aborted) showError(error, renewBeforeRecording)
+    } finally {
+      stopProgress(signal)
+      if (operation?.signal === signal) {
+        operation = undefined
+        busy = ''
+        updateControls()
+        if (dialog.open && !record.hidden && !record.disabled) record.focus()
+      }
+    }
+  }
+
   record.onclick = async () => {
     if (recording) return recording.stop()
     if (busy) return
+    if (!passIsFresh((maxRecordingSeconds + 10) * 1000)) return renewBeforeRecording()
     capture = new AbortController()
     const signal = capture.signal
     busy = 'microphone'
@@ -515,7 +564,10 @@ function setupFeedback() {
   kind.onchange = updateControls
   manual.onclick = directReport
   copy.onclick = () => copyReports(remaining())
-  another.onclick = startAnother
+  another.onclick = () => {
+    dialog.close()
+    opener.click()
+  }
   cancelCheck.onclick = () => {
     if (!operation || cancelCheck.hidden || operation.signal !== progressSignal) return
     operation.abort()
@@ -589,30 +641,72 @@ function setupFeedback() {
 
   opener.addEventListener('pointerenter', connect)
   opener.addEventListener('focus', connect)
-  opener.onclick = async () => {
-    if (!success.hidden) startAnother()
+  function openForm(manualOnly = false) {
+    verificationBlocked = manualOnly
+    gateControl?.abort()
+    gateControl = undefined
+    if (gate.open) gate.close()
     dialog.showModal()
-    const opening = ++session
-    connecting = true
-    verificationBlocked = false
-    updateControls()
-    const settings = await connect()
-    if (opening !== session) return
-    config = settings
-    connecting = false
-    if (!config?.canSubmit) {
+    if (!canSubmit()) {
       announce(config?.manualIssueUrl
-        ? 'SkyGrab can’t send reports directly right now. Write your feedback here, then choose Open GitHub to send.'
-        : 'SkyGrab couldn’t connect. You can write and copy your feedback.', 'error')
+        ? 'Write your feedback here, then choose Open GitHub to send.'
+        : 'You can write and copy your feedback.', 'error')
     } else if (!config.canReview) {
       announce('Your feedback will go straight to a maintainer.')
-    } else if (panel.hidden && !input.value) announce()
+    } else announce()
     updateControls()
   }
+  async function verifyBeforeOpening() {
+    if (gateControl) return
+    gateControl = new AbortController()
+    const signal = gateControl.signal
+    gateStatus.dataset.tone = ''
+    gateStatus.textContent = 'Verifying you’re a human…'
+    gateProgress.hidden = false
+    gateRetry.hidden = gateManual.hidden = true
+    try {
+      const settings = await connect()
+      signal.throwIfAborted()
+      config = settings
+      if (!config?.canSubmit) return openForm(true)
+      gateManual.textContent = config.manualIssueUrl ? 'Write feedback for GitHub' : 'Write feedback to copy'
+      gateManual.hidden = false
+      await authorize(gateWidget, signal, step => { gateStatus.textContent = verificationMessages[step] })
+      signal.throwIfAborted()
+      openForm()
+    } catch (error) {
+      if (!signal.aborted) {
+        gateStatus.dataset.tone = 'error'
+        gateStatus.textContent = error instanceof VerificationError ? error.message : 'SkyGrab couldn’t confirm your verification.'
+        gateRetry.hidden = false
+        gateRetry.focus()
+      }
+    } finally {
+      if (gateControl?.signal === signal) {
+        gateControl = undefined
+        gateProgress.hidden = true
+      }
+    }
+  }
+  opener.onclick = () => {
+    if (dialog.open || gate.open) return
+    if (!success.hidden) startAnother()
+    if (passIsFresh()) return openForm()
+    gate.showModal()
+    void verifyBeforeOpening()
+  }
+  gateRetry.onclick = verifyBeforeOpening
+  gateManual.onclick = () => openForm(true)
+  get('gate-close').onclick = () => gate.close()
+  gate.addEventListener('close', () => {
+    if (!gate.open) {
+      gateControl?.abort()
+      gateControl = undefined
+    }
+  })
   get('close').onclick = () => dialog.close()
   dialog.addEventListener('cancel', event => { if (busy === 'submit') event.preventDefault() })
   dialog.addEventListener('close', () => {
-    session += 1
     capture?.abort()
     operation?.abort()
     if (retryVerification || progressSignal) announce()
@@ -621,7 +715,6 @@ function setupFeedback() {
     capture = operation = recording = undefined
     busy = ''
     clip = undefined
-    connecting = false
     updateControls()
   })
   updateControls()

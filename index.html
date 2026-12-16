@@ -239,6 +239,19 @@
         </button>
       </div>
     </footer>
+    <dialog id="feedback-gate" aria-labelledby="feedback-gate-title">
+      <div class="feedback-heading">
+        <h2 id="feedback-gate-title">Feedback verification</h2>
+        <button id="feedback-gate-close" type="button" aria-label="Close feedback verification">×</button>
+      </div>
+      <p id="feedback-gate-status" role="status" aria-atomic="true"></p>
+      <div id="feedback-gate-progress" class="feedback-progress-bar" role="progressbar" aria-label="Verifying"></div>
+      <div id="feedback-gate-widget"></div>
+      <div class="feedback-buttons">
+        <button id="feedback-gate-retry" class="feedback-primary" type="button" hidden>Try verification again</button>
+        <button id="feedback-gate-manual" type="button" hidden>Write feedback for GitHub</button>
+      </div>
+    </dialog>
     <dialog id="feedback" aria-labelledby="feedback-title">
       <div class="feedback-heading">
         <h2 id="feedback-title">Feedback</h2>

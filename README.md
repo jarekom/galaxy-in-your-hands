@@ -64,6 +64,8 @@ Give the GitHub App **Issues: Read and write**, **Pull requests: Read-only** and
 
 The server checks Turnstile before consuming quota. It allows up to 50 clips, 50 AI reviews, and 50 GitHub issue creation attempts per UTC day. Each recording is limited to 60 seconds. Audio and drafts bypass Gateway caching and request logging. If review is down, typed issues can still be submitted. If GitHub or verification is down, the form keeps the text available to copy.
 
+Apply `feedback/schema.sql` to existing feedback databases before deploying the verification screen. It adds a verification table and index. A successful check opens the form with a five-minute pass for one review and the same set of drafts through submission.
+
 ## Search and fly
 
 Open **Featured** (the gold stars beside Search) to choose one of seven systems. Use the arrows above the object name to fly to the previous or next stop. Search also accepts **featured systems**, **binary stars** and **triple stars**. Select **Visit Proxima’s planets** in the Alpha Centauri overview to explore the red dwarf separately.

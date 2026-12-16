@@ -1061,7 +1061,7 @@ dialog {
 dialog::backdrop {
   background: #0007;
 }
-#feedback {
+:is(#feedback, #feedback-gate) {
   width: min(620px, 94vw);
   max-height: 90dvh;
   overflow: auto;
@@ -1076,9 +1076,9 @@ dialog::backdrop {
 }
 .feedback-heading { justify-content: space-between; }
 .feedback-heading h2 { margin: 0; }
-#feedback-close { padding: 0; font-size: 22px; }
+:is(#feedback-close, #feedback-gate-close) { padding: 0; font-size: 22px; }
 #feedback :is(section, article) { margin-top: 14px; }
-#feedback p { margin-top: 10px; }
+:is(#feedback, #feedback-gate) p { margin-top: 10px; }
 .feedback-buttons { margin-top: 12px; }
 #feedback label {
   display: grid;
@@ -1148,13 +1148,13 @@ dialog::backdrop {
 .feedback-note { color: #b9c8dc; font-size: .875rem; }
 #feedback a { color: var(--blue); }
 #feedback button:disabled { cursor: default; opacity: .52; }
-#feedback-status {
+:is(#feedback-status, #feedback-gate-status) {
   padding: 9px 12px;
   border-radius: 10px;
   background: #17243b;
   color: #d7e7ff;
 }
-#feedback-status[data-tone=error] {
+:is(#feedback-status, #feedback-gate-status)[data-tone=error] {
   background: #3b2c2f;
   color: #ffe0c6;
 }
@@ -1188,7 +1188,7 @@ dialog::backdrop {
 }
 #feedback :is(#feedback-cancel-check, #feedback-retry-check) { min-height: 36px; }
 #feedback-retry-check { margin-top: 8px; }
-#feedback-verification iframe { max-width: 100%; }
+:is(#feedback-verification, #feedback-gate-widget) iframe { max-width: 100%; }
 .feedback-primary { background: #2a5279; border-color: #8bcaff94; }
 .feedback-primary[data-caution] { background: #713542; border-color: #ffb2b9; }
 .feedback-draft {

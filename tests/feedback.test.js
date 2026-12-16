@@ -115,6 +115,51 @@ test('quota admission admits at most the configured limit', async t => {
   assert.equal(await reserveQuota(env.FEEDBACK_DB, 'voice', 5), true)
 })
 
+test('feedback opens with a five-minute pass for one review and only its assigned drafts', async t => {
+  t.mock.timers.enable({ apis: ['Date'] })
+  const draft = { kind: 'bug', title: 'Blank screen at Saturn', body: 'Saturn sometimes opens to a blank screen.' }
+  let reviews = 0, issues = 0, validations = 0
+  const { env } = fakeEnvironment(t, () => {
+    reviews += 1
+    return { response: { drafts: [draft] } }
+  })
+  fakeGitHub(t, fields => {
+    issues += 1
+    return Response.json({ number: 46, labels: fields.labels })
+  }, {
+    '/turnstile/v0/siteverify': () => {
+      validations += 1
+      return Response.json({ success: true, hostname: 'atlas.example', action: 'feedback_start' })
+    },
+  })
+  const id = crypto.randomUUID()
+  const authorize = draftIds => call(env, 'authorize', { draftIds })
+  const response = await authorize([id])
+  assert.equal(response.status, 200)
+  const { feedbackPass, expiresInMs } = await response.json()
+  assert.equal(expiresInMs, 5 * 60 * 1000)
+  assert.equal((await authorize([crypto.randomUUID()])).status, 400)
+  const review = () => call(env, 'review', { token: undefined, kind: draft.kind, text: draft.body, feedbackPass })
+  const reviewsOut = await Promise.all([review(), review()])
+  assert.deepEqual(reviewsOut.map(result => result.status).sort(), [200, 400])
+  const submit = draftId => call(env, 'submit', {
+    token: undefined, feedbackPass, confirmPublic: true, drafts: [{ ...draft, id: draftId }],
+  })
+  assert.equal((await submit(crypto.randomUUID())).status, 400)
+  assert.equal(issues, 0)
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const sent = await (await submit(id)).json()
+    assert.equal(sent.results[0].url, 'https://github.com/' + repo + '/issues/46')
+  }
+  assert.equal(reviews, 1)
+  assert.equal(issues, 1)
+  assert.equal(validations, 2)
+  t.mock.timers.tick(5 * 60 * 1000)
+  const expired = await submit(id)
+  assert.equal(expired.status, 400)
+  assert.equal((await expired.json()).error.code, 'feedback_verification_required')
+})
+
 test('one human check authorizes reviewed edits and retries only for the reserved drafts', async t => {
   t.mock.timers.enable({ apis: ['Date'] })
   const draft = { kind: 'bug', title: 'Blank screen at Saturn', body: 'Saturn sometimes opens to a blank screen.' }

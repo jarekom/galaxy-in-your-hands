@@ -4,6 +4,7 @@ import {
 import { decodeBase64, encodeBase64 } from './base64.js'
 
 const encoder = new TextEncoder()
+const feedbackVerificationMs = 5 * 60 * 1000
 export const maxRequestBytes = Math.ceil(maxAudioBytes / 3) * 4 + 16000
 export const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
@@ -161,13 +162,53 @@ export async function readReview(secret, draft, receipt) {
 }
 
 export async function signSubmissionPass(secret, origin, ids) {
-  if (!secret || !Array.isArray(ids) || !ids.length || ids.length > maxFeedbackDrafts ||
-      new Set(ids).size !== ids.length || ids.some(id => typeof id !== 'string' || !uuidPattern.test(id))) return
-  return signPayload(secret, { origin, ids, expires: Date.now() + 15 * 60 * 1000 }, 'submit:')
+  if (!secret || !validDraftIds(ids)) return
+  return signPayload(secret, { origin, ids, expires: Date.now() + feedbackVerificationMs }, 'submit:')
 }
 
 export async function allowsSubmission(secret, origin, pass, drafts) {
   const grant = await readPayload(secret, pass, 'submit:')
   // Submission already records these IDs in D1, so retries cannot publish a second issue for an ID.
   return grant?.origin === origin && Array.isArray(drafts) && drafts.every(draft => grant.ids.includes(draft?.id))
+}
+
+function validDraftIds(ids) {
+  return Array.isArray(ids) && ids.length > 0 && ids.length <= maxFeedbackDrafts &&
+    new Set(ids).size === ids.length && ids.every(id => typeof id === 'string' && uuidPattern.test(id))
+}
+
+const verificationKey = env => env.FEEDBACK_RECEIPT_SECRET || env.TURNSTILE_SECRET_KEY
+
+export async function authorizeFeedback(request, env, { token, draftIds }, waitUntil) {
+  if (!validDraftIds(draftIds)) throw new FeedbackError('invalid_draft', 'Open feedback again to start a new report.', 400)
+  if (!env.FEEDBACK_DB) throw new FeedbackError('verification_unavailable', 'SkyGrab couldn’t confirm your verification.')
+  await verifyVisitor(request, env, token, 'feedback_start')
+  const id = bytesToUrl(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(token))))
+  const now = Date.now()
+  const expires = now + feedbackVerificationMs
+  const registered = await env.FEEDBACK_DB.prepare(`
+    INSERT INTO feedback_verifications (id, expires_at) VALUES (?, ?)
+    ON CONFLICT (id) DO NOTHING RETURNING id
+  `).bind(id, expires).first()
+  if (!registered) throw new FeedbackError('verification_required', 'That verification was already used. Please try again.', 400)
+  waitUntil?.(env.FEEDBACK_DB.prepare('DELETE FROM feedback_verifications WHERE expires_at <= ?').bind(now).run().catch(() => {}))
+  const feedbackPass = await signPayload(verificationKey(env), {
+    id, origin: new URL(request.url).origin, ids: draftIds, expires,
+  }, 'feedback:')
+  return { feedbackPass, expiresInMs: expires - Date.now() }
+}
+
+export async function requireFeedbackPass(env, origin, body) {
+  const grant = await readPayload(verificationKey(env), body.feedbackPass, 'feedback:')
+  const required = () => new FeedbackError('feedback_verification_required', 'Verify you’re a human again to continue.', 400)
+  if (!env.FEEDBACK_DB || !env.TURNSTILE_SITE_KEY || !env.TURNSTILE_SECRET_KEY || grant?.origin !== origin) throw required()
+  if (body.action === 'submit') {
+    if (!Array.isArray(body.drafts) || !body.drafts.every(draft => grant.ids.includes(draft?.id))) throw required()
+    return
+  }
+  const claimed = await env.FEEDBACK_DB.prepare(`
+    UPDATE feedback_verifications SET review_used = 1
+    WHERE id = ? AND expires_at > ? AND review_used = 0 RETURNING id
+  `).bind(grant.id, Date.now()).first()
+  if (!claimed) throw required()
 }
