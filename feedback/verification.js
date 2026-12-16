@@ -5,24 +5,31 @@ let loader
 export function loadTurnstile() {
   if (window.turnstile?.render) return Promise.resolve(window.turnstile)
   loader ??= new Promise((resolve, reject) => {
-    const script = document.createElement('script')
-    script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=skygrabTurnstileLoaded'
-    script.async = true
     const failed = () => {
       clearTimeout(timer)
-      script.remove()
-      delete window.skygrabTurnstileLoaded
       loader = undefined
       reject(new VerificationError('Cloudflare verification could not load.'))
     }
-    const timer = setTimeout(failed, 10_000)
-    script.onerror = failed
-    window.skygrabTurnstileLoaded = () => {
+    const ready = () => {
       clearTimeout(timer)
-      delete window.skygrabTurnstileLoaded
-      resolve(window.turnstile)
+      if (window.turnstile?.render) resolve(window.turnstile)
+      else failed()
     }
-    document.head.append(script)
+    const previous = window.skygrabTurnstileLoaded
+    window.skygrabTurnstileLoaded = () => {
+      window.skygrabTurnstileReady = true
+      previous?.()
+      ready()
+    }
+    const timer = setTimeout(failed, 8_000)
+    if (window.skygrabTurnstileReady && window.turnstile?.render) ready()
+    else if (!document.querySelector?.('script[src*="challenges.cloudflare.com/turnstile"]')) {
+      const script = document.createElement('script')
+      script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=skygrabTurnstileLoaded'
+      script.async = true
+      script.onerror = failed
+      document.head.append(script)
+    }
   })
   return loader
 }
@@ -50,28 +57,37 @@ export async function verifyFeedback(container, sitekey, action, signal, showSte
     }
     signal.addEventListener('abort', cancel, { once: true })
     showStep('loading')
-    loadTurnstile().then(api => {
+    loadTurnstile().then(async api => {
       if (settled) return
       turnstile = api
+      if (!container.clientWidth && typeof requestAnimationFrame === 'function') {
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      }
+      if (settled) return
       showStep('browser')
-      timeout(20_000, 'Human verification took too long.')
+      timeout(3_000, 'Human verification took too long.')
+      let errored = false
       widget = turnstile.render(container, {
-        sitekey, action, execution: 'execute', appearance: 'execute', retry: 'never',
-        size: container.clientWidth < 300 ? 'compact' : 'normal',
+        sitekey, action, execution: 'render', appearance: 'interaction-only', retry: 'auto',
+        size: container.clientWidth < 300 ? 'compact' : 'flexible',
         callback: token => finish(null, token),
         'before-interactive-callback': () => {
           if (settled) return
-          if (!interactive) timeout(60_000, 'The security check timed out.')
+          if (!interactive) timeout(30_000, 'The security check timed out.')
           interactive = true
           showStep('interaction')
         },
         'after-interactive-callback': () => { if (!settled) showStep('browser') },
-        'error-callback': () => fail('Cloudflare could not verify this browser.'),
+        'error-callback': () => {
+          if (settled) return
+          if (errored) return fail('Cloudflare could not verify this browser.')
+          errored = true
+          return true
+        },
         'expired-callback': () => fail('The browser check expired.'),
         'timeout-callback': () => fail('The security check timed out.'),
         'unsupported-callback': () => fail('This browser could not run the security check.'),
       })
-      if (!settled) turnstile.execute(widget)
     }).catch(error => finish(error instanceof VerificationError ? error : new VerificationError('Cloudflare could not start the security check.')))
   })
 }

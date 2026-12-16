@@ -11,6 +11,9 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="preconnect" href="https://challenges.cloudflare.com" />
+    <script>window.skygrabTurnstileLoaded = () => { window.skygrabTurnstileReady = true }</script>
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=skygrabTurnstileLoaded" async></script>
   </head>
   <body>
     <canvas id="space" aria-label="Interactive spiral galaxy"></canvas>
@@ -239,6 +242,7 @@
         </button>
       </div>
     </footer>
+    <div id="feedback-turnstile" class="feedback-turnstile"></div>
     <dialog id="feedback-gate" aria-labelledby="feedback-gate-title">
       <div class="feedback-heading">
         <h2 id="feedback-gate-title">Feedback verification</h2>
