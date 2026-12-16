@@ -5,14 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content="An interactive 3D atlas of the Milky Way and Andromeda with optional webcam hand gestures." />
     <meta name="theme-color" content="#03050e" />
-    <title>Genesis · A universe in your hands</title>
+    <meta name="apple-mobile-web-app-title" content="SkyGrab" />
+    <title>SkyGrab</title>
     <link rel="stylesheet" href="/style.css" />
-    <link rel="icon" type="image/svg+xml" href="/mark.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
   </head>
   <body>
     <canvas id="space" aria-label="Interactive spiral galaxy"></canvas>
     <header>
-      <div class="wordmark"><img src="/mark.svg" alt="" width="42" />GENESIS</div>
+      <div class="wordmark"><img src="/mark.svg" alt="" width="42" />SKYGRAB</div>
       <button id="switch" title="Fly to the Milky Way" aria-label="Switch galaxies">
         <span>Andromeda</span>
         <svg viewBox="0 0 24 24"><path d="M3 8h18l-4-4M21 16H3l4 4" /></svg>
@@ -222,13 +225,71 @@
         <button id="grow" hidden title="Double the black hole’s mass and accelerate the orbits">Double mass</button>
         <button id="pass" hidden>Close pass</button>
       </div>
-      <button id="help">
-        <svg viewBox="0 0 24 24">
-          <circle cx="12" cy="12" r="9" />
-          <path d="M9 9a3 3 0 1 1 4.6 2.5Q12 12.4 12 14m0 2.7v.1" /></svg
-        >Controls
-      </button>
+      <div class="support-controls">
+        <button id="open-feedback" type="button" title="Feedback" aria-label="Feedback" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v12H9l-4 3v-3H4zM8 9h8m-8 4h5"/></svg>
+          <span>Feedback</span>
+        </button>
+        <button id="help" aria-label="Controls">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M9 9a3 3 0 1 1 4.6 2.5Q12 12.4 12 14m0 2.7v.1" />
+          </svg>
+          <span>Controls</span>
+        </button>
+      </div>
     </footer>
+    <dialog id="feedback" aria-labelledby="feedback-title">
+      <div class="feedback-heading">
+        <h2 id="feedback-title">Feedback</h2>
+        <button id="feedback-close" type="button" aria-label="Close feedback">×</button>
+      </div>
+      <p id="feedback-status" role="status" aria-atomic="true" hidden></p>
+      <section id="feedback-input">
+        <label>Report type
+          <select id="feedback-kind">
+            <option value="bug">Bug</option>
+            <option value="feature">Feature request</option>
+          </select>
+        </label>
+        <label>What happened, or what would you like to change?
+          <textarea id="feedback-text" rows="5" maxlength="3500" autofocus></textarea>
+        </label>
+        <div class="feedback-buttons">
+          <button id="feedback-record" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M6 11v1a6 6 0 0 0 12 0v-1m-6 7v3m-3 0h6"/></svg>
+            <span>Record voice</span>
+          </button>
+          <span id="feedback-timer" hidden></span>
+          <button id="feedback-retry-voice" type="button" hidden>Retry recording upload</button>
+        </div>
+        <p>Voice clips are sent for transcription. Leave out personal details.</p>
+        <div class="feedback-buttons">
+          <button id="feedback-review" type="button" class="feedback-primary">Review feedback</button>
+          <button id="feedback-manual" type="button">Continue without AI</button>
+        </div>
+      </section>
+      <section id="feedback-review-panel" hidden>
+        <h3 id="feedback-draft-heading" tabindex="-1">Review your drafts</h3>
+        <div id="feedback-drafts"></div>
+        <div class="feedback-buttons">
+          <button id="feedback-add" type="button">Add another draft</button>
+          <button id="feedback-combine" type="button" hidden>Combine selected drafts</button>
+          <button id="feedback-back" type="button">Back to feedback</button>
+        </div>
+        <label class="feedback-check">
+          <input type="checkbox" id="feedback-public" />
+          I understand the selected drafts will be public on GitHub.
+        </label>
+        <button id="feedback-submit" type="button" class="feedback-primary">Submit feedback</button>
+        <p id="feedback-submission-help" hidden>
+          Copy your draft or try again here later.
+          <a id="feedback-manual-link" target="_blank" rel="noopener noreferrer" hidden>Open GitHub to submit manually</a>
+        </p>
+      </section>
+      <div id="feedback-verification"></div>
+      <ul id="feedback-receipts" aria-label="Submitted issues" hidden></ul>
+    </dialog>
     <dialog id="collection" aria-labelledby="collection-title">
       <div class="tip-bar">
         <h2 id="collection-title">Featured systems</h2>
@@ -279,7 +340,7 @@
     </dialog>
     <dialog id="guide">
       <button id="close" aria-label="Close">×</button>
-      <small>GENESIS</small>
+      <small>SKYGRAB</small>
       <h2>Controls</h2>
       <button id="changes-toggle" aria-controls="changes" aria-expanded="false">What’s new</button>
       <section id="changes" hidden aria-label="Release history"></section>

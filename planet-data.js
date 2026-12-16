@@ -271,7 +271,7 @@ export function prepareWorlds(host, records) {
   const worlds = records
     .map((record) => ({
       ...record,
-      id: host.id + ':planet:' + record.name,
+      id: record.id ?? host.id + ':planet:' + record.name,
       hostId: host.id,
       elements: elements(record, host.mass),
     }))

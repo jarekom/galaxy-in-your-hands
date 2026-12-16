@@ -142,8 +142,10 @@ function createDiskSystem(star) {
     }
   }
   records.forEach((p, i) => {
+    const suffix = ' ' + String.fromCharCode(98 + i)
     p.days = periodDays(p.au, host.mass)
-    p.name = star.name + ' ' + String.fromCharCode(98 + i)
+    p.name = star.name + suffix
+    if (star.planetIdPrefix) p.id = star.planetIdPrefix + suffix
   })
   const worlds = prepareWorlds({ ...host, id: star.id }, records)
   return { host, worlds, simulated: true, nursery: createNursery(host, worlds, unit, draw) }

@@ -70,13 +70,17 @@ export function createSession(seed = Math.random()) {
     },
     beginBirth(galaxy, time) {
       const number = ++births
+      const suffix = String(number).padStart(2, '0')
+      const id = galaxy + ':session:' + number
       const star = {
-        id: galaxy + ':session:' + number,
+        id,
         galaxy,
         source: 'Simulation',
         mode: 'birth',
         start: time + 1,
-        name: 'Genesis ' + String(number).padStart(2, '0'),
+        name: 'SkyGrab ' + suffix,
+        // Existing planet IDs seed orbital and surface details.
+        planetIdPrefix: id + ':planet:Genesis ' + suffix,
         ...birthModel(seed + ':' + number, families),
       }
       evolving.add(star)

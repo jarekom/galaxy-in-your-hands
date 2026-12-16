@@ -57,6 +57,11 @@ footer {
   bottom: 5.4vh;
   align-items: flex-end;
 }
+.support-controls {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+}
 button,
 .actions {
   pointer-events: auto;
@@ -1056,6 +1061,83 @@ dialog {
 dialog::backdrop {
   background: #0007;
 }
+#feedback {
+  width: min(620px, 94vw);
+  max-height: 90dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  user-select: text;
+}
+.feedback-heading, .feedback-buttons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.feedback-heading { justify-content: space-between; }
+.feedback-heading h2 { margin: 0; }
+#feedback-close { padding: 0; font-size: 22px; }
+#feedback :is(section, article) { margin-top: 14px; }
+#feedback p { margin-top: 10px; }
+.feedback-buttons { margin-top: 12px; }
+#feedback label {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+#feedback :is(textarea, input:not([type=checkbox]), select) {
+  width: 100%;
+  border: var(--line);
+  border-radius: 10px;
+  color: inherit;
+  font: inherit;
+  padding: 9px 10px;
+  background: #060b19;
+}
+#feedback textarea { resize: vertical; }
+#feedback :is(textarea, input, select, a):focus-visible { outline: 2px solid var(--blue); }
+#feedback label.feedback-check {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-block: 12px;
+}
+#feedback a { color: var(--blue); }
+#feedback button:disabled { cursor: default; opacity: .52; }
+#feedback-status {
+  border-inline-start: 2px solid #9acfff;
+  padding: 8px 10px;
+  background: #85c0ff13;
+  color: #d7e7ff;
+}
+#feedback-status[data-tone=error] {
+  border-color: #ffbe86;
+  background: #ffb17c16;
+  color: #ffe0c6;
+}
+.feedback-primary { background: #2a5279; border-color: #8bcaff94; }
+.feedback-draft {
+  border: var(--line);
+  border-radius: 14px;
+  padding: 0 14px 12px;
+  background: #060b1970;
+}
+.feedback-verdict {
+  font-weight: 650;
+  color: #ffd38f;
+}
+.feedback-verdict[data-verdict=ready] { color: #99e9bd; }
+.feedback-verdict[data-verdict=likely-closed] { color: #ffb2b9; }
+.feedback-links {
+  display: flex;
+  gap: 5px 12px;
+  flex-wrap: wrap;
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+}
+#feedback-record.active { color: #ffd0d3; border-color: #ffa4ad99; }
+#feedback-receipts { padding-inline-start: 20px; }
 #preferences {
   width: min(440px, 94vw);
 }
@@ -1199,11 +1281,11 @@ body.clean canvas:not(#skeleton) {
 }
 @media (max-width: 1040px) {
   .info,
-  #help {
+  .support-controls {
     position: absolute;
     bottom: 76px;
   }
-  #help {
+  .support-controls {
     right: 0;
   }
   .actions {
@@ -1229,6 +1311,9 @@ body.clean canvas:not(#skeleton) {
   .info {
     max-width: calc(100vw - 150px);
   }
+  .support-controls { flex-direction: column; }
+  .support-controls button { height: 40px; font-size: 12px; padding: 0 10px; }
+  #feedback :is(textarea, input:not([type=checkbox]), select) { font-size: 16px; }
   #details {
     font-size: 12px;
   }
@@ -1261,7 +1346,8 @@ body.clean canvas:not(#skeleton) {
   #level { grid-column: 1; grid-row: 2 }
   #minus { grid-column: 1; grid-row: 3 }
   .spin { grid-column: 2; grid-row: 1 / 4 }
-  #help { bottom: 0; padding: 0 10px }
+  .support-controls { bottom: 0; flex-direction: row; }
+  .support-controls button { padding: 0 10px; }
   .wordmark, #camera span, #tips span, #search span, #search kbd { display: none }
   #search, #tips, #camera { padding: 0 }
   .tools { gap: 5px }
@@ -1279,12 +1365,13 @@ body.clean canvas:not(#skeleton) {
   }
 }
 @media (max-width: 740px) and (max-height: 545px) {
-  #help { font-size: 0; gap: 0 }
+  .support-controls button span { display: none; }
+  .support-controls button { gap: 0; }
   .actions button { padding: 0 6px }
 }
 @media (max-width: 590px) and (min-height: 546px) and (max-height: 720px) {
   .zoom { top: 45%; gap: 4px }
-  #help { bottom: 72px; font-size: 12px; height: 40px }
+  .support-controls { bottom: 72px; }
   .info:has(#inspector:not([hidden])) { max-height: max(134px, calc(50dvh - 205px)); overflow: auto }
   .info:has(#inspector:not([hidden])) #name { font-size: 20px }
   .info:has(#inspector:not([hidden])) #details { display: none }

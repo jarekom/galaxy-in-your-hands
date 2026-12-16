@@ -1,8 +1,20 @@
-# Genesis Star Atlas
+# SkyGrab
 
 Explore the Milky Way and Andromeda in an interactive 3D star atlas. Search real astronomical catalogues, fly to stars and planetary systems, and trigger simulated stellar events. Use a mouse and keyboard or turn on optional webcam hand tracking to navigate by gesture.
 
-[What’s new](CHANGELOG.md) is also available under **Controls** in the atlas.
+[Open SkyGrab](https://skygrab.pages.dev/) · [What’s new](CHANGELOG.md)
+
+The changelog is also available under **Controls** in the atlas.
+
+## Name and address history
+
+| | Current | Previous |
+| --- | --- | --- |
+| App name | SkyGrab | Genesis Star Atlas, displayed as Genesis in the app |
+| GitHub repository | `jarekom/skygrab` | `jarekom/galaxy-in-your-hands` |
+| Public website | `https://skygrab.pages.dev/` | `https://galaxy-in-your-hands.pages.dev/` |
+
+The previous website has its own redirect-only Pages project. Deploy app updates to the `skygrab` project.
 
 ## Run locally
 
@@ -13,13 +25,13 @@ npm ci
 npm start
 ```
 
-On Windows, **Start Genesis.cmd** also installs dependencies on first launch and opens the atlas. Press **/** to search, **H** for controls or **C** to enable the camera. Camera access requires localhost or HTTPS. MediaPipe processes camera frames on your device and may send performance and usage metrics to Google. [MediaPipe Tasks privacy notice](public/licenses/mediapipe-NOTICE.txt)
+On Windows, **Start SkyGrab.cmd** also installs dependencies on first launch and opens the atlas. Press **/** to search, **H** for controls or **C** to enable the camera. Camera access requires localhost or HTTPS. MediaPipe processes camera frames on your device and may send performance and usage metrics to Google. [MediaPipe Tasks privacy notice](public/licenses/mediapipe-NOTICE.txt)
 
 Run `npm run preview` to build the current checkout and serve the production preview. Run `npm run dev` for live updates while editing.
 
 ## Deploy
 
-Genesis runs in the browser. Vite builds the site into `dist/`, including the catalogues, textures and camera model. Serve that directory at the root of a site over HTTPS.
+SkyGrab runs in the browser. Vite builds the site into `dist/`, including the catalogues, textures and camera model. Serve that directory at the root of a site over HTTPS.
 
 | Cloudflare Pages setting | Value |
 | --- | --- |
@@ -29,6 +41,28 @@ Genesis runs in the browser. Vite builds the site into `dist/`, including the ca
 | Build output directory | `dist` |
 
 Connect the GitHub repository and select its default branch as the production branch. Cloudflare Workers Static Assets can also serve the same build. [Pages build configuration](https://developers.cloudflare.com/pages/configuration/build-configuration/) · [Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/)
+
+### Enable the feedback form
+
+Deploy with Pages Functions support. For Direct Upload projects, use the Pages CLI deployment flow from the repository root after building `dist/`. The feedback form calls `/api/feedback`. The other routes serve static assets. [Pages Functions](https://developers.cloudflare.com/pages/functions/get-started/) · [Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/)
+
+Configure the following in the Pages environment that will accept feedback. Give a preview its own database, Turnstile widget and GitHub installation on a test repository before enabling submissions there.
+
+| Setting | Value |
+| --- | --- |
+| `AI` | Workers AI binding. Inference uses the `galaxy-feedback` gateway in the same account. |
+| `FEEDBACK_DB` | D1 binding. Apply [feedback/schema.sql](feedback/schema.sql) before enabling feedback. |
+| `TURNSTILE_SITE_KEY` | Public key for a managed Turnstile widget registered to the Pages hostname. |
+| `TURNSTILE_SECRET_KEY` | Turnstile secret stored as a Pages secret. |
+| `FEEDBACK_RECEIPT_SECRET` | Random signing secret of at least 32 bytes stored as a Pages secret. |
+| `GITHUB_APP_ID`, `GITHUB_INSTALLATION_ID` | IDs for the GitHub App and its installation on the target repository. |
+| `GITHUB_APP_PRIVATE_KEY` | GitHub App PEM key stored as a Pages secret. |
+| `FEEDBACK_GITHUB_REPO` | The GitHub repository receiving feedback, in `owner/repository` format. |
+| `FEEDBACK_DEPLOYED_COMMIT` | Optional full SHA for the build being deployed. Set it with each deployment that uses it to check whether a fix shipped. |
+
+Give the GitHub App **Issues: Read and write**, **Pull requests: Read-only** and **Contents: Read-only**, and install it on the target repository only. Create the labels `public-feedback`, `needs-triage`, `bug`, `feature-request` and `needs-human-review` in that repository. The form applies the last label when AI review was skipped, failed, or the submitted draft changed. [GitHub App permissions](https://docs.github.com/en/apps/creating-github-apps/setting-up-a-github-app/choosing-permissions-for-a-github-app) · [Pages bindings](https://developers.cloudflare.com/pages/functions/bindings/)
+
+The server checks Turnstile before consuming quota. It allows up to 50 clips, 50 AI reviews, and 50 GitHub issue creation attempts per UTC day. Each recording is limited to 60 seconds. Audio and drafts bypass Gateway caching and request logging. If review is down, typed issues can still be submitted. If GitHub or verification is down, the form keeps the text available to copy.
 
 ## Search and fly
 
@@ -83,7 +117,7 @@ Open the speaker for the compact music player. Use the arrows to switch tracks, 
 Choose the bookmark icon in the player for **Remember my place on this device**. Saving is off by default. Click, tap or use the keyboard to opt in. The browser stores a version, the preference and catalogue IDs in local storage. Choose Resume after reloading. Generated planets resume at their catalogue host. Created stars and changes disappear on reload. Forget removes the bookmark and stops saving.
 
 
-A V sign uses just the index and middle fingers. One fist stops motion, even if you keep it closed. To press a button, point until the green ring fills. Move away to cancel. The camera and sound start off. MediaPipe runs locally and the app does not request a microphone.
+A V sign uses just the index and middle fingers. One fist stops motion, even if you keep it closed. To press a button, point until the green ring fills. Move away to cancel. The camera and sound start off. MediaPipe runs locally. The microphone is requested only when you choose to record feedback.
 
 Point at a star or planet until the ring turns green. Pinch briefly to focus or use two pinches to zoom. Short tracking gaps and small movements preserve the target.
 
@@ -120,7 +154,7 @@ Use `?systems=off` to explore only catalogue systems or `?effects=low` to reduce
 
 ## Design and science notes
 
-- [Apple Vision Pro gestures](https://support.apple.com/en-my/guide/apple-vision-pro/tan1e2a29e00/27/visionos/27) use a held two-handed pinch for zoom. [Ultraleap’s pinch detector](https://docs.ultraleap.com/xr-and-tabletop/xr/unity/plugin/features/pinch-detector.html) uses separate engage and release thresholds. Genesis measures pinch separation relative to each palm. It uses a short hold, ignores tiny changes in span, and keeps zoom separate from pan and roll, following the single-operation options in [Microsoft’s manipulation handler](https://learn.microsoft.com/en-us/windows/mixed-reality/mrtk-unity/mrtk2/features/ux-building-blocks/manipulation-handler?view=mrtkunity-2022-05). The thresholds are app-specific starting values.
+- [Apple Vision Pro gestures](https://support.apple.com/en-my/guide/apple-vision-pro/tan1e2a29e00/27/visionos/27) use a held two-handed pinch for zoom. [Ultraleap’s pinch detector](https://docs.ultraleap.com/xr-and-tabletop/xr/unity/plugin/features/pinch-detector.html) uses separate engage and release thresholds. SkyGrab measures pinch separation relative to each palm. It uses a short hold, ignores tiny changes in span, and keeps zoom separate from pan and roll, following the single-operation options in [Microsoft’s manipulation handler](https://learn.microsoft.com/en-us/windows/mixed-reality/mrtk-unity/mrtk2/features/ux-building-blocks/manipulation-handler?view=mrtkunity-2022-05). The thresholds are app-specific starting values.
 - The [catalogue credits and methods](public/sources.txt) cover 2,686 Cepheids and 7,543 red supergiant candidates in Andromeda. Only the sky coordinates are observed. The disk model estimates depth. Proposed extragalactic planets such as the possible companion in [PA-99-N2](https://arxiv.org/abs/0906.1050) are excluded.
 - The Milky Way sample joins HYG v4.1 stars and NASA Exoplanet Archive hosts by catalogue identifiers. HYG selection includes proper names, magnitude 6.5 or brighter, neighbours within 25 parsecs and planet-host matches with usable distances. The local sample is concentrated near the Sun. A further 3,158 classical Cepheids and 14,654 RR Lyrae stars supply distant targets across the disk and inner halo. Search for **CG Cas**, **RR Lyrae** or a Gaia DR3 source ID. Hover near a Milky Way star and scroll in to follow its depth. The eight solar planets and 6,449 archive planets are searchable. Orbital spacing and sizes are compressed. The camera follows a selected planet along its orbit.
 - Stellar labels combine the catalogue spectrum with a type when the classification is clear. Colours, surface textures, apparent sizes and accelerated pulsations are illustrative. The [Crab Nebula](https://science.nasa.gov/3d-resources/crab-nebula/) inspired the wind rings, filaments and axial jets.
@@ -146,4 +180,4 @@ Run `npm test` for synthetic hand tracks, catalogue checks and galaxy projection
 
 ## License and credits
 
-The Genesis application code is covered by the [ISC license](LICENSE). The bundled data, images, fonts and hand-tracking components have their own terms. [Data and image credits](public/sources.txt) · [Third-party licenses and notices](public/licenses)
+The SkyGrab application code is covered by the [ISC license](LICENSE). The bundled data, images, fonts and hand-tracking components have their own terms. [Data and image credits](public/sources.txt) · [Third-party licenses and notices](public/licenses)

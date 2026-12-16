@@ -27,8 +27,10 @@ import { createCollection } from './featured.js'
 import { createCompanions } from './companions.js'
 import { createTutorial } from './tutorial.js'
 import { createTrails } from './trails.js'
+import { setupFeedback } from './feedback/dialog.js'
 
 const $ = (id) => document.getElementById(id)
+setupFeedback()
 async function load(name) {
   const response = await fetch('/' + name + '.json')
   if (!response.ok) throw new Error('Cannot load ' + name)
@@ -717,7 +719,7 @@ function start(data) {
     return ''
   }
   function gestureStar() {
-    if (time < suppressHandsUntil || $('atlas').open || $('collection').open || $('guide').open || experiment.open || $('preferences').open) return null
+    if (time < suppressHandsUntil || $('atlas').open || $('collection').open || $('guide').open || experiment.open || $('preferences').open || $('feedback').open) return null
     return canTransform(focused) ? focused : null
   }
   const controls = handControls($('hand-cursor'))
@@ -757,7 +759,7 @@ function start(data) {
       if (['rotate', 'grab', 'swipe', 'zoom', 'roll'].includes(e.type)) cancelEvent()
       return null
     }
-    if ($('atlas').open || $('collection').open || $('guide').open || experiment.open || $('preferences').open) return null
+    if ($('atlas').open || $('collection').open || $('guide').open || experiment.open || $('preferences').open || $('feedback').open) return null
     if (time < suppressHandsUntil) return null
     if (e.type === 'birth' && focused) return message('Return to the galaxy to create a star')
     tutorial.observe(e)
@@ -869,7 +871,7 @@ function start(data) {
     '-': 'minus',
   }
   window.addEventListener('keydown', (e) => {
-    if (session.request || $('atlas').open || $('collection').open || experiment.open || e.defaultPrevented) return
+    if (session.request || $('atlas').open || $('collection').open || experiment.open || $('feedback').open || e.defaultPrevented) return
     if ($('preferences').open) {
       if (e.key.toLowerCase() === 'm' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) $('mute').click()
       return
@@ -880,7 +882,7 @@ function start(data) {
       $('sound').focus()
       return
     }
-    if (e.target.closest?.('#player, #sound, #inspector, .spin, #focus, #featured, #tour, #worlds button') && e.key === ' ') return
+    if (e.target.closest?.('#player, #sound, #inspector, .spin, #focus, #featured, #tour, #worlds button, .support-controls') && e.key === ' ') return
     if ((e.key === '/' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) && !$('guide').open) {
       e.preventDefault()
       search.open()

@@ -1,4 +1,4 @@
-GENESIS   /   STAR ATLAS
+SKYGRAB   /   STAR ATLAS
 Catalogue snapshot of 12 December 2026
 
 Andromeda
@@ -63,7 +63,7 @@ https://ssd.jpl.nasa.gov/planets/approx_pos.html
 https://ssd.jpl.nasa.gov/planets/phys_par.html
 https://ssd.jpl.nasa.gov/sats/elem/
 https://ssd.jpl.nasa.gov/sats/phys_par/
-Eight unmodified 2K planet maps from Solar System Scope, licensed under Creative Commons Attribution 4.0 International. Genesis adds lighting and procedural rings.
+Eight unmodified 2K planet maps from Solar System Scope, licensed under Creative Commons Attribution 4.0 International. SkyGrab adds lighting and procedural rings.
 https://www.solarsystemscope.com/textures/
 https://creativecommons.org/licenses/by/4.0/
 
