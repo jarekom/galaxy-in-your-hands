@@ -1188,17 +1188,11 @@ dialog::backdrop {
 }
 #feedback :is(#feedback-cancel-check, #feedback-retry-check) { min-height: 36px; }
 #feedback-retry-check { margin-top: 8px; }
-:is(#feedback-verification, #feedback-gate-widget, .feedback-turnstile) iframe { max-width: 100%; }
-.feedback-turnstile {
-  position: fixed;
-  z-index: 30;
-  left: 50%;
-  bottom: 16px;
-  width: min(100% - 32px, 320px);
-  transform: translateX(-50%);
-  pointer-events: none;
+:is(#feedback-verification, #feedback-gate-widget) iframe { max-width: 100%; }
+:is(#feedback-verification, #feedback-gate-widget).interactive { min-height: 65px; }
+@media (max-width: 420px) {
+  :is(#feedback-verification, #feedback-gate-widget).interactive { min-height: 140px; }
 }
-.feedback-turnstile.interactive { z-index: 60; pointer-events: auto; }
 .feedback-primary { background: #2a5279; border-color: #8bcaff94; }
 .feedback-primary[data-caution] { background: #713542; border-color: #ffb2b9; }
 .feedback-draft {

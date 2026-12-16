@@ -65,24 +65,24 @@ export async function verifyFeedback(container, sitekey, action, signal, showSte
       }
       if (settled) return
       showStep('browser')
-      timeout(3_000, 'Human verification took too long.')
-      let errored = false
       widget = turnstile.render(container, {
         sitekey, action, execution: 'render', appearance: 'interaction-only', retry: 'auto',
-        size: container.clientWidth < 300 ? 'compact' : 'flexible',
+        size: container.clientWidth < 300 ? 'compact' : 'normal',
         callback: token => finish(null, token),
         'before-interactive-callback': () => {
           if (settled) return
-          if (!interactive) timeout(30_000, 'The security check timed out.')
+          if (!interactive) timeout(60_000, 'The security check timed out.')
           interactive = true
           showStep('interaction')
         },
-        'after-interactive-callback': () => { if (!settled) showStep('browser') },
-        'error-callback': () => {
+        'after-interactive-callback': () => {
           if (settled) return
-          if (errored) return fail('Cloudflare could not verify this browser.')
-          errored = true
-          return true
+          clearTimeout(timer)
+          showStep('browser')
+        },
+        'error-callback': code => {
+          if (settled || !['110100', '110110', '110200'].includes(String(code))) return
+          fail('Cloudflare could not verify this browser.')
         },
         'expired-callback': () => fail('The browser check expired.'),
         'timeout-callback': () => fail('The security check timed out.'),

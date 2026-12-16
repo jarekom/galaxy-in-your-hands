@@ -177,10 +177,7 @@ function setupFeedback() {
     if (configRequest && performance.now() - configRequestedAt < 30_000) return configRequest
     configRequestedAt = performance.now()
     const request = readConfig().then(settings => {
-      if (settings.siteKey && (settings.canReview || settings.canSubmit)) {
-        void loadTurnstile().catch(() => {})
-        prime(settings)
-      }
+      if (settings.siteKey && (settings.canReview || settings.canSubmit)) void loadTurnstile().catch(() => {})
       return settings
     }).catch(() => {
       if (configRequest === request) configRequest = undefined
@@ -189,39 +186,8 @@ function setupFeedback() {
     return request
   }
 
-  const turnstileHost = get('turnstile')
-  let warm, warmStep = 'loading'
-  function prime(settings) {
-    if (warm || !turnstileHost || !settings?.siteKey || !(settings.canReview || settings.canSubmit)) return
-    const started = performance.now()
-    const promise = verifyFeedback(turnstileHost, settings.siteKey, 'feedback_start', new AbortController().signal, step => {
-      warmStep = step
-      turnstileHost.classList.toggle('interactive', step === 'interaction')
-    })
-    warm = { promise, started }
-    promise.catch(() => { if (warm?.promise === promise) warm = undefined })
-  }
-
-  async function humanToken(container, signal, showStep) {
-    const current = warm
-    if (current && performance.now() - current.started < 240_000) {
-      warm = undefined
-      showStep(warmStep)
-      try {
-        const token = await current.promise
-        signal.throwIfAborted()
-        turnstileHost?.classList.remove('interactive')
-        if (performance.now() - current.started < 240_000) return token
-      } catch (error) {
-        turnstileHost?.classList.remove('interactive')
-        if (signal.aborted || error?.name === 'AbortError') throw error
-      }
-    }
-    return verifyFeedback(container, config.siteKey, 'feedback_start', signal, showStep)
-  }
-
   async function authorize(container, signal, showStep) {
-    const token = await humanToken(container, signal, showStep)
+    const token = await verifyFeedback(container, config.siteKey, 'feedback_start', signal, showStep)
     signal.throwIfAborted()
     let result
     try {
@@ -248,6 +214,7 @@ function setupFeedback() {
     try {
       await authorize(verification, signal, step => {
         announce(verificationMessages[step])
+        verification.classList.toggle('interactive', step === 'interaction')
         if (step === 'interaction') requestAnimationFrame(() => {
           if (progressSignal === signal && !cancelCheck.hidden) verification.scrollIntoView({ block: 'nearest' })
         })
@@ -705,7 +672,13 @@ function setupFeedback() {
       if (!config?.canSubmit) return openForm(true)
       gateManual.textContent = config.manualIssueUrl ? 'Write feedback for GitHub' : 'Write feedback to copy'
       gateManual.hidden = false
-      await authorize(gateWidget, signal, step => { gateStatus.textContent = verificationMessages[step] })
+      await authorize(gateWidget, signal, step => {
+        gateStatus.textContent = verificationMessages[step]
+        gateWidget.classList.toggle('interactive', step === 'interaction')
+        if (step === 'interaction') requestAnimationFrame(() => {
+          if (!signal.aborted) gateWidget.scrollIntoView({ block: 'nearest' })
+        })
+      })
       signal.throwIfAborted()
       openForm()
     } catch (error) {

@@ -26,19 +26,35 @@ test('verification reports loading and browser checks and removes its widget onc
   assert.equal(check.handlers.execution, 'render')
   assert.equal(check.handlers.appearance, 'interaction-only')
   assert.equal(check.handlers.retry, 'auto')
-  assert.equal(check.handlers['error-callback'](), true)
+  assert.equal(check.handlers.size, 'normal')
+  assert.equal(check.handlers['error-callback']('300010'), undefined)
   check.handlers.callback('verified')
   check.handlers['error-callback']()
   assert.equal(await check.result, 'verified')
   assert.deepEqual(check.removed, ['widget'])
 })
 
-test('an automatic check that never calls back ends within three seconds', async t => {
+test('silence for 20 seconds leaves the managed check running', async t => {
+  const check = widgetFixture(t)
+  await Promise.resolve()
+  t.mock.timers.tick(20_000)
+  let settled = false
+  check.result.then(() => { settled = true }, () => { settled = true })
+  await Promise.resolve()
+  assert.equal(settled, false)
+  assert.deepEqual(check.removed, [])
+  const failed = assert.rejects(check.result, error =>
+    error instanceof VerificationError && /could not verify this browser/.test(error.message))
+  check.handlers['error-callback']('110200')
+  await failed
+})
+
+test('Turnstile’s own timeout ends the check', async t => {
   const check = widgetFixture(t)
   const failed = assert.rejects(check.result, error =>
-    error instanceof VerificationError && /Human verification took too long/.test(error.message))
+    error instanceof VerificationError && /security check timed out/.test(error.message))
   await Promise.resolve()
-  t.mock.timers.tick(3_000)
+  check.handlers['timeout-callback']()
   await failed
   assert.deepEqual(check.removed, ['widget'])
 })
