@@ -1158,6 +1158,37 @@ dialog::backdrop {
   background: #3b2c2f;
   color: #ffe0c6;
 }
+#feedback-progress { margin-block: 8px; }
+.feedback-progress-bar {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #26354e;
+}
+.feedback-progress-bar::after {
+  display: block;
+  content: "";
+  width: 36%;
+  height: 100%;
+  border-radius: inherit;
+  background: #9bc8f3;
+  animation: feedback-progress 1.35s ease-in-out infinite alternate;
+}
+@keyframes feedback-progress { from { transform: translateX(0); } to { transform: translateX(178%); } }
+@media (prefers-reduced-motion: reduce) {
+  .feedback-progress-bar::after { animation: none; width: 100%; opacity: .65; }
+}
+.feedback-progress-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 32px;
+  font-size: .84rem;
+  color: #bfcee1;
+}
+#feedback :is(#feedback-cancel-check, #feedback-retry-check) { min-height: 36px; }
+#feedback-retry-check { margin-top: 8px; }
+#feedback-verification iframe { max-width: 100%; }
 .feedback-primary { background: #2a5279; border-color: #8bcaff94; }
 .feedback-primary[data-caution] { background: #713542; border-color: #ffb2b9; }
 .feedback-draft {

@@ -245,6 +245,15 @@
         <button id="feedback-close" type="button" aria-label="Close feedback">×</button>
       </div>
       <p id="feedback-status" role="status" aria-atomic="true" hidden></p>
+      <div id="feedback-progress" hidden>
+        <div class="feedback-progress-bar" role="progressbar" aria-label="Feedback in progress"></div>
+        <div class="feedback-progress-meta">
+          <span id="feedback-elapsed" aria-hidden="true"></span>
+          <button id="feedback-cancel-check" type="button" hidden>Cancel check</button>
+        </div>
+      </div>
+      <div id="feedback-verification"></div>
+      <button id="feedback-retry-check" type="button" hidden>Try verification again</button>
       <section id="feedback-input">
         <fieldset id="feedback-kind" class="feedback-kind">
           <legend class="sr-only">Report type</legend>
@@ -284,7 +293,6 @@
         <p>Your report is on GitHub.</p>
         <button id="feedback-another" type="button" class="feedback-primary">Send more feedback</button>
       </section>
-      <div id="feedback-verification"></div>
       <ul id="feedback-receipts" aria-label="Submitted issues" hidden></ul>
     </dialog>
     <dialog id="collection" aria-labelledby="collection-title">

@@ -1,69 +1,15 @@
 import { maxFeedbackLength, maxFeedbackTitle, maxRecordingSeconds } from '../feedback-limits.js'
 import { encodeRecording, recordFeedback } from './recording.js'
+import { VerificationError, verifyFeedback } from './verification.js'
 
 const route = '/api/feedback'
 const captions = { ready: 'Ready to submit', review: 'Review suggested', 'likely-closed': 'Likely to be closed' }
 const reportTypes = { bug: 'Bug', feature: 'Feature request' }
 const manualReason = 'A maintainer will review this report.'
-let turnstileLoader
-
-class VerificationError extends Error {}
-
-function loadTurnstile() {
-  if (window.turnstile?.render) return Promise.resolve(window.turnstile)
-  if (!turnstileLoader) {
-    turnstileLoader = new Promise((resolve, reject) => {
-      const script = document.createElement('script')
-      script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=skygrabTurnstileLoaded'
-      script.async = true
-      const failed = () => {
-        clearTimeout(timer)
-        script.remove()
-        delete window.skygrabTurnstileLoaded
-        turnstileLoader = undefined
-        reject(new VerificationError('Verification could not load. Check your connection or blockers, then try again.'))
-      }
-      const timer = setTimeout(failed, 10_000)
-      script.onerror = failed
-      window.skygrabTurnstileLoaded = () => {
-        clearTimeout(timer)
-        delete window.skygrabTurnstileLoaded
-        resolve(window.turnstile)
-      }
-      document.head.append(script)
-    })
-  }
-  return turnstileLoader
-}
-
-async function verify(container, sitekey, action, signal) {
-  const turnstile = await loadTurnstile()
-  signal.throwIfAborted()
-  return new Promise((resolve, reject) => {
-    let widget
-    const finish = (error, token) => {
-      signal.removeEventListener('abort', cancel)
-      clearTimeout(timer)
-      resolveOrReject(error, token)
-      // A callback can run while the provider is setting up the widget.
-      queueMicrotask(() => { if (widget !== undefined) turnstile.remove(widget) })
-    }
-    const resolveOrReject = (error, token) => error ? reject(error) : resolve(token)
-    const cancel = () => finish(signal.reason)
-    const failed = () => finish(new VerificationError('Verification could not finish. Try again or copy your draft.'))
-    const timer = setTimeout(failed, 90_000)
-    signal.addEventListener('abort', cancel, { once: true })
-    try {
-      widget = turnstile.render(container, {
-        sitekey, action, execution: 'execute', appearance: 'interaction-only', retry: 'never',
-        callback: token => finish(null, token),
-        'error-callback': failed, 'expired-callback': failed, 'timeout-callback': failed,
-      })
-      turnstile.execute(container)
-    } catch {
-      failed()
-    }
-  })
+const verificationMessages = {
+  loading: 'Loading Cloudflare verification…',
+  browser: 'Checking your browser…',
+  interaction: 'Complete the security check below to continue.',
 }
 
 function node(tag, text, className) {
@@ -115,10 +61,15 @@ export function setupFeedback() {
   const receipts = get('receipts')
   const success = get('success')
   const another = get('another')
+  const progress = get('progress')
+  const cancelCheck = get('cancel-check')
+  const retryCheck = get('retry-check')
+  const verification = get('verification')
   const supportsVoice = Boolean(navigator.mediaDevices?.getUserMedia && window.MediaRecorder &&
     window.AudioContext && window.OfflineAudioContext)
   let config, busy = '', capture, operation, recording, clip, session = 0
   let connecting = false, reviewFailed = false, submitFailed = false, verificationBlocked = false
+  let progressSignal, progressTimer, retryVerification
   let drafts = []
 
   function announce(message, tone) {
@@ -133,11 +84,35 @@ export function setupFeedback() {
   const canSubmit = () => config?.canSubmit && !verificationBlocked
   const canReview = () => config?.canReview && !verificationBlocked
 
-  function showError(error) {
-    if (error instanceof VerificationError && config?.manualIssueUrl) {
-      verificationBlocked = true
-      announce('Verification couldn’t finish. Choose Open GitHub to send your feedback directly.', 'error')
+  function showError(error, retry) {
+    if (error instanceof VerificationError) {
+      verificationBlocked = Boolean(config?.manualIssueUrl)
+      retryVerification = retry
+      const reports = remaining()
+      const next = !verificationBlocked || reports.some(draft => draft.pending)
+        ? ' Your feedback is still here.'
+        : reports.length > 1 ? ' Try again or copy your reports.' : ' Try again or open GitHub to send your feedback.'
+      announce(error.message + next, 'error')
     } else announce(error.message, 'error')
+  }
+
+  function stopProgress(signal) {
+    if (signal && progressSignal !== signal) return
+    clearInterval(progressTimer)
+    progressSignal = undefined
+    progress.hidden = true
+    cancelCheck.hidden = true
+  }
+
+  function startProgress(signal) {
+    stopProgress()
+    progressSignal = signal
+    progress.hidden = false
+    cancelCheck.hidden = false
+    const started = performance.now()
+    const tick = () => { get('elapsed').textContent = Math.floor((performance.now() - started) / 1000) + ' s elapsed' }
+    tick()
+    progressTimer = setInterval(tick, 1000)
   }
 
   function deliveryLabel() {
@@ -175,6 +150,7 @@ export function setupFeedback() {
     submit.hidden = !canSubmit() && reports.some(draft => draft.pending)
     copy.hidden = !submitFailed || (!canSubmit() && !config?.manualIssueUrl && !submit.hidden)
     copy.disabled = waiting
+    retryCheck.hidden = waiting || !retryVerification
     publicNote.textContent = caution
       ? 'GitHub reports are public. Sending anyway confirms you understand a flagged report may be closed.'
       : 'Submitted reports are public on GitHub.'
@@ -190,34 +166,49 @@ export function setupFeedback() {
   }
 
   async function send(action, data, signal) {
-    announce('Checking verification…')
-    const token = await verify(get('verification'), config.siteKey, 'feedback_' + action, signal)
-    announce(action === 'submit' ? 'Sending your feedback to GitHub…'
-      : data.audio ? 'Transcribing and reviewing your recording…' : 'Checking related GitHub issues…')
-    let response
+    retryVerification = undefined
+    startProgress(signal)
     try {
-      response = await fetch(route, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...data, token, action }),
-        signal: AbortSignal.any([signal, AbortSignal.timeout(50_000)]),
+      const token = await verifyFeedback(verification, config.siteKey, 'feedback_' + action, signal, step => {
+        announce(verificationMessages[step])
+        if (step === 'interaction') requestAnimationFrame(() => {
+          if (progressSignal === signal && !cancelCheck.hidden) verification.scrollIntoView({ block: 'nearest' })
+        })
       })
-    } catch (error) {
-      if (signal.aborted) throw error
-      const connectionError = new Error(action === 'submit'
-        ? 'We could not confirm whether GitHub received your feedback. Use Send again to check.'
-        : 'The automated check took too long. Try again or send without AI.')
-      connectionError.uncertain = action === 'submit'
-      throw connectionError
+      signal.throwIfAborted()
+      cancelCheck.hidden = true
+      announce(action === 'submit' ? 'Submitting your feedback…'
+        : data.audio ? 'Transcribing and reviewing your recording…' : 'Checking for related reports…')
+      let response
+      try {
+        response = await fetch(route, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...data, token, action }),
+          signal: AbortSignal.any([signal, AbortSignal.timeout(50_000)]),
+        })
+      } catch (error) {
+        if (signal.aborted) throw error
+        const connectionError = new Error(action === 'submit'
+          ? 'We could not confirm whether GitHub received your feedback. Use Send again to check.'
+          : 'The automated check took too long. Try again or send without AI.')
+        connectionError.uncertain = action === 'submit'
+        throw connectionError
+      }
+      const dataOut = await response.json().catch(() => ({}))
+      if (response.ok) return dataOut
+      const code = dataOut.error?.code
+      const failure = code === 'verification_unavailable' || code === 'verification_required'
+        ? new VerificationError(code === 'verification_required'
+          ? 'Cloudflare rejected the browser check.' : 'SkyGrab could not validate the browser check.')
+        : new Error(dataOut.error?.message || (response.status === 429
+          ? 'Feedback is receiving too many requests. Try again in about a minute.'
+          : 'Feedback is temporarily unavailable. Keep your draft and try again.'))
+      failure.transcript = dataOut.transcript
+      failure.uncertain = action === 'submit' && !dataOut.error && response.status >= 500
+      throw failure
+    } finally {
+      stopProgress(signal)
     }
-    const dataOut = await response.json().catch(() => ({}))
-    if (response.ok) return dataOut
-    const Failure = dataOut.error?.code === 'verification_unavailable' ? VerificationError : Error
-    const failure = new Failure(dataOut.error?.message || (response.status === 429
-      ? 'Feedback is receiving too many requests. Try again in about a minute.'
-      : 'Feedback is temporarily unavailable. Keep your draft and try again.'))
-    failure.transcript = dataOut.transcript
-    failure.uncertain = action === 'submit' && !dataOut.error && response.status >= 500
-    throw failure
   }
 
   function inPanel() {
@@ -398,14 +389,14 @@ export function setupFeedback() {
         keepTranscript(error.transcript)
         if (error.transcript) clip = undefined
         reviewFailed = true
-        showError(error)
+        showError(error, () => runReview(audio))
       }
     } finally {
       if (operation?.signal === signal) {
         busy = ''
         operation = undefined
         updateControls()
-        if (!signal.aborted && panel.hidden) input.focus()
+        if (dialog.open && panel.hidden) input.focus()
       }
     }
   }
@@ -487,6 +478,18 @@ export function setupFeedback() {
   manual.onclick = directReport
   copy.onclick = () => copyReports(remaining())
   another.onclick = startAnother
+  cancelCheck.onclick = () => {
+    if (!operation || cancelCheck.hidden || operation.signal !== progressSignal) return
+    operation.abort()
+    announce('Check canceled. Your feedback is still here.')
+  }
+  retryCheck.onclick = () => {
+    const retry = retryVerification
+    retryVerification = undefined
+    verificationBlocked = false
+    updateControls()
+    retry?.()
+  }
 
   submit.onclick = () => sendReports(remaining())
   async function sendReports(items) {
@@ -500,11 +503,12 @@ export function setupFeedback() {
       return
     }
     operation = new AbortController()
+    const signal = operation.signal
     busy = 'submit'
     renderDrafts()
     try {
       const output = await send('submit', { confirmPublic: true, drafts: items.map(({ id, kind, title, body, receipt, verdict }) =>
-        ({ id, kind, title, body, receipt, acknowledged: verdict === 'likely-closed' })) }, operation.signal)
+        ({ id, kind, title, body, receipt, acknowledged: verdict === 'likely-closed' })) }, signal)
       if (!Array.isArray(output.results) || output.results.length !== items.length) {
         const error = new Error('We could not confirm all reports. Use Send again to check.')
         error.uncertain = true
@@ -531,15 +535,17 @@ export function setupFeedback() {
         inPanel()
       } else showSuccess()
     } catch (error) {
+      if (signal.aborted) return
       if (error.uncertain) items.forEach(draft => { if (!draft.sent) draft.pending = true })
       submitFailed = true
-      showError(error)
+      showError(error, () => sendReports(remaining()))
       inPanel()
     } finally {
       busy = ''
       operation = undefined
       renderDrafts()
       if (panel.hidden && success.hidden) input.focus()
+      else if (signal.aborted && dialog.open && !panel.hidden) submit.focus()
     }
   }
 
@@ -574,6 +580,9 @@ export function setupFeedback() {
     session += 1
     capture?.abort()
     operation?.abort()
+    if (retryVerification || progressSignal) announce()
+    retryVerification = undefined
+    stopProgress()
     capture = operation = recording = undefined
     busy = ''
     clip = undefined
