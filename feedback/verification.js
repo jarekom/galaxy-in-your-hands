@@ -2,7 +2,7 @@ export class VerificationError extends Error {}
 
 let loader
 
-function loadTurnstile() {
+export function loadTurnstile() {
   if (window.turnstile?.render) return Promise.resolve(window.turnstile)
   loader ??= new Promise((resolve, reject) => {
     const script = document.createElement('script')
@@ -54,9 +54,9 @@ export async function verifyFeedback(container, sitekey, action, signal, showSte
       if (settled) return
       turnstile = api
       showStep('browser')
-      timeout(20_000, 'The automatic browser check took too long.')
+      timeout(20_000, 'Human verification took too long.')
       widget = turnstile.render(container, {
-        sitekey, action, execution: 'execute', appearance: 'interaction-only', retry: 'never',
+        sitekey, action, execution: 'execute', appearance: 'execute', retry: 'never',
         size: container.clientWidth < 300 ? 'compact' : 'normal',
         callback: token => finish(null, token),
         'before-interactive-callback': () => {

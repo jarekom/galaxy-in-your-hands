@@ -23,6 +23,7 @@ test('verification reports loading and browser checks and removes its widget onc
   await Promise.resolve()
   assert.deepEqual(check.steps, ['loading', 'browser'])
   assert.deepEqual(check.executed, ['widget'])
+  assert.equal(check.handlers.appearance, 'execute')
   check.handlers.callback('verified')
   check.handlers['error-callback']()
   assert.equal(await check.result, 'verified')
@@ -32,7 +33,7 @@ test('verification reports loading and browser checks and removes its widget onc
 test('automatic verification times out after 20 seconds', async t => {
   const check = widgetFixture(t)
   const failed = assert.rejects(check.result, error =>
-    error instanceof VerificationError && /automatic browser check took too long/.test(error.message))
+    error instanceof VerificationError && /Human verification took too long/.test(error.message))
   await Promise.resolve()
   t.mock.timers.tick(20_000)
   await failed

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- See feedback verification in progress, complete the browser check when prompted, or cancel and try again with your report intact.
+- Feedback opens sooner, shows human verification as it starts, and carries a successful check from review through to sending. Cancel or retry a check with your report intact.
 - The atlas is now called SkyGrab. Its new address is skygrab.pages.dev. A spiral galaxy marks the browser tab and Home Screen shortcut.
 - Type or record feedback, check for related issues, and send it to GitHub. The check looks past the newest reports and can tell when a change is already in the current version. It can suggest a different report type, and the thank-you screen links to what you sent. If the check is unavailable or cannot finish, you can send the draft for maintainer review.
 - Watch systems recede as you leave and grow into view on approach. Flights between galaxies move more gradually, and planets move more smoothly at slow speeds.

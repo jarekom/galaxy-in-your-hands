@@ -59,6 +59,7 @@ function fakeGitHub(t, create, routes = {}) {
   globalThis.fetch = async (input, options) => {
     const url = new URL(input)
     if (url.hostname === 'challenges.cloudflare.com') {
+      if (routes[url.pathname]) return routes[url.pathname](url, options)
       return Response.json({ success: true, hostname: 'atlas.example', action: 'feedback_' + options.body.get('response') })
     }
     assert.equal(url.hostname, 'api.github.com')
@@ -114,6 +115,45 @@ test('quota admission admits at most the configured limit', async t => {
   assert.equal(await reserveQuota(env.FEEDBACK_DB, 'voice', 5), true)
 })
 
+test('one human check authorizes reviewed edits and retries only for the reserved drafts', async t => {
+  t.mock.timers.enable({ apis: ['Date'] })
+  const draft = { kind: 'bug', title: 'Blank screen at Saturn', body: 'Saturn sometimes opens to a blank screen.' }
+  const { env } = fakeEnvironment(t, () => ({ response: { drafts: [draft] } }))
+  const id = crypto.randomUUID()
+  let checks = 0, issues = 0
+  fakeGitHub(t, fields => {
+    issues += 1
+    assert.equal(fields.title, 'Saturn opens to a blank screen')
+    return Response.json({ number: 45, labels: fields.labels })
+  }, {
+    '/turnstile/v0/siteverify': () => {
+      assert.equal(++checks, 1)
+      return Response.json({ success: true, hostname: 'atlas.example', action: 'feedback_review' })
+    },
+  })
+
+  const review = await (await call(env, 'review', { kind: 'bug', text: draft.body, draftIds: [id] })).json()
+  assert.equal(typeof review.submissionPass, 'string')
+  const edited = { ...review.drafts[0], title: 'Saturn opens to a blank screen', id }
+  const submit = (drafts, submissionPass = review.submissionPass) => call(env, 'submit', {
+    token: undefined, confirmPublic: true, drafts, submissionPass,
+  })
+  assert.equal((await submit([{ ...edited, id: crypto.randomUUID() }])).status, 400)
+  assert.equal((await submit([edited], review.submissionPass + 'a')).status, 400)
+  assert.equal((await submit([edited], review.drafts[0].receipt)).status, 400)
+  assert.equal(issues, 0)
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const submission = await (await submit([edited])).json()
+    assert.equal(submission.results[0].url, 'https://github.com/' + repo + '/issues/45')
+  }
+  assert.equal(issues, 1)
+  assert.equal(checks, 1)
+  t.mock.timers.tick(15 * 60 * 1000)
+  const expired = await submit([edited])
+  assert.equal(expired.status, 400)
+  assert.equal((await expired.json()).error.code, 'submission_verification_required')
+})
+
 test('a rate-limited review preserves the transcript and submits it for human triage exactly once', async t => {
   const { env } = fakeEnvironment(t, (model, _input, { gateway }) => {
     assert.equal(gateway.id, 'galaxy-feedback')
@@ -126,14 +166,17 @@ test('a rate-limited review preserves the transcript and submits it for human tr
     issues.push(fields)
     return Response.json({ number: 45, labels: fields.labels })
   })
-  const response = await call(env, 'review', { audio: encodeBase64(encodeWav(new Float32Array(16000))) })
+  const id = crypto.randomUUID()
+  const response = await call(env, 'review', {
+    audio: encodeBase64(encodeWav(new Float32Array(16000))), draftIds: [id],
+  })
   assert.equal(response.status, 429)
   assert.equal(response.headers.get('Retry-After'), '60')
   const limited = await response.json()
   assert.equal(limited.error.code, 'model_rate_limit')
   assert.equal(limited.transcript, 'Saturn sometimes opens to a blank screen.')
-  const draft = { id: crypto.randomUUID(), kind: 'bug', title: 'Blank screen at Saturn', body: limited.transcript }
-  const request = { confirmPublic: true, drafts: [draft] }
+  const draft = { id, kind: 'bug', title: 'Blank screen at Saturn', body: limited.transcript }
+  const request = { token: undefined, submissionPass: limited.submissionPass, confirmPublic: true, drafts: [draft] }
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const submission = await (await call(env, 'submit', request)).json()
     assert.equal(submission.results[0].url, 'https://github.com/' + repo + '/issues/45')

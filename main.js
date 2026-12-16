@@ -27,10 +27,8 @@ import { createCollection } from './featured.js'
 import { createCompanions } from './companions.js'
 import { createTutorial } from './tutorial.js'
 import { createTrails } from './trails.js'
-import { setupFeedback } from './feedback/dialog.js'
 
 const $ = (id) => document.getElementById(id)
-setupFeedback()
 async function load(name) {
   const response = await fetch('/' + name + '.json')
   if (!response.ok) throw new Error('Cannot load ' + name)

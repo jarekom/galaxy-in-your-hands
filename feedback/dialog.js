@@ -1,15 +1,15 @@
-import { maxFeedbackLength, maxFeedbackTitle, maxRecordingSeconds } from '../feedback-limits.js'
+import { maxFeedbackDrafts, maxFeedbackLength, maxFeedbackTitle, maxRecordingSeconds } from '../feedback-limits.js'
 import { encodeRecording, recordFeedback } from './recording.js'
-import { VerificationError, verifyFeedback } from './verification.js'
+import { loadTurnstile, VerificationError, verifyFeedback } from './verification.js'
 
 const route = '/api/feedback'
 const captions = { ready: 'Ready to submit', review: 'Review suggested', 'likely-closed': 'Likely to be closed' }
 const reportTypes = { bug: 'Bug', feature: 'Feature request' }
 const manualReason = 'A maintainer will review this report.'
 const verificationMessages = {
-  loading: 'Loading Cloudflare verification…',
-  browser: 'Checking your browser…',
-  interaction: 'Complete the security check below to continue.',
+  loading: 'Verifying you’re a human…',
+  browser: 'Verifying you’re a human…',
+  interaction: 'Please verify you’re a human below.',
 }
 
 function node(tag, text, className) {
@@ -40,7 +40,7 @@ function externalLink(text, url) {
   return link
 }
 
-export function setupFeedback() {
+function setupFeedback() {
   const get = suffix => document.getElementById('feedback-' + suffix)
   const opener = document.getElementById('open-feedback')
   const dialog = document.getElementById('feedback')
@@ -70,6 +70,7 @@ export function setupFeedback() {
   let config, busy = '', capture, operation, recording, clip, session = 0
   let connecting = false, reviewFailed = false, submitFailed = false, verificationBlocked = false
   let progressSignal, progressTimer, retryVerification
+  let configRequest, configRequestedAt, submissionVerification
   let drafts = []
 
   function announce(message, tone) {
@@ -108,7 +109,6 @@ export function setupFeedback() {
     stopProgress()
     progressSignal = signal
     progress.hidden = false
-    cancelCheck.hidden = false
     const started = performance.now()
     const tick = () => { get('elapsed').textContent = Math.floor((performance.now() - started) / 1000) + ' s elapsed' }
     tick()
@@ -165,10 +165,24 @@ export function setupFeedback() {
     return settings
   }
 
+  function connect() {
+    if (configRequest && performance.now() - configRequestedAt < 30_000) return configRequest
+    configRequestedAt = performance.now()
+    const request = readConfig().then(settings => {
+      if (settings.siteKey && (settings.canReview || settings.canSubmit)) void loadTurnstile().catch(() => {})
+      return settings
+    }).catch(() => {
+      if (configRequest === request) configRequest = undefined
+    })
+    configRequest = request
+    return request
+  }
+
   async function send(action, data, signal) {
     retryVerification = undefined
     startProgress(signal)
-    try {
+    async function verify() {
+      cancelCheck.hidden = false
       const token = await verifyFeedback(verification, config.siteKey, 'feedback_' + action, signal, step => {
         announce(verificationMessages[step])
         if (step === 'interaction') requestAnimationFrame(() => {
@@ -177,13 +191,16 @@ export function setupFeedback() {
       })
       signal.throwIfAborted()
       cancelCheck.hidden = true
+      return { token }
+    }
+    async function post(authorization) {
       announce(action === 'submit' ? 'Submitting your feedback…'
         : data.audio ? 'Transcribing and reviewing your recording…' : 'Checking for related reports…')
       let response
       try {
         response = await fetch(route, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...data, token, action }),
+          body: JSON.stringify({ ...data, ...authorization, action }),
           signal: AbortSignal.any([signal, AbortSignal.timeout(50_000)]),
         })
       } catch (error) {
@@ -195,15 +212,27 @@ export function setupFeedback() {
         throw connectionError
       }
       const dataOut = await response.json().catch(() => ({}))
+      return { response, dataOut }
+    }
+    try {
+      const grant = submissionVerification
+      const pass = action === 'submit' && grant && data.drafts.every(draft => grant.ids.includes(draft.id)) && grant.pass
+      let result = await post(pass ? { submissionPass: pass } : await verify())
+      if (pass && result.dataOut.error?.code === 'submission_verification_required') {
+        submissionVerification = undefined
+        result = await post(await verify())
+      }
+      const { response, dataOut } = result
       if (response.ok) return dataOut
       const code = dataOut.error?.code
       const failure = code === 'verification_unavailable' || code === 'verification_required'
         ? new VerificationError(code === 'verification_required'
-          ? 'Cloudflare rejected the browser check.' : 'SkyGrab could not validate the browser check.')
+          ? 'Cloudflare couldn’t verify you’re a human.' : 'SkyGrab couldn’t confirm your verification.')
         : new Error(dataOut.error?.message || (response.status === 429
           ? 'Feedback is receiving too many requests. Try again in about a minute.'
           : 'Feedback is temporarily unavailable. Keep your draft and try again.'))
       failure.transcript = dataOut.transcript
+      failure.submissionPass = dataOut.submissionPass
       failure.uncertain = action === 'submit' && !dataOut.error && response.status >= 500
       throw failure
     } finally {
@@ -235,6 +264,7 @@ export function setupFeedback() {
   function startAnother() {
     drafts = []
     clip = undefined
+    submissionVerification = undefined
     reviewFailed = submitFailed = false
     input.value = ''
     kind.querySelector('input[value=bug]').checked = true
@@ -250,13 +280,13 @@ export function setupFeedback() {
     if (dialog.open) input.focus()
   }
 
-  function newDraft(value) {
-    return { id: crypto.randomUUID(), ...value }
+  function newDraft(value, id = crypto.randomUUID()) {
+    return { ...value, id }
   }
 
   function manualDraft(body = '') {
     const firstLine = body.trim().split(/\n|(?<=[.!?])\s/u, 1)[0]
-    return newDraft({ kind: reportKind(), title: firstLine.slice(0, maxFeedbackTitle), body })
+    return newDraft({ kind: reportKind(), title: firstLine.slice(0, maxFeedbackTitle), body }, submissionVerification?.ids[0])
   }
 
   async function copyReports(reports) {
@@ -371,21 +401,28 @@ export function setupFeedback() {
     updateControls()
     const original = input.value.trim()
     const originalKind = reportKind()
+    const draftIds = Array.from({ length: maxFeedbackDrafts }, () => crypto.randomUUID())
+    submissionVerification = undefined
+    const keepVerification = pass => {
+      if (typeof pass === 'string' && pass) submissionVerification = { pass, ids: draftIds }
+    }
     const keepTranscript = transcript => {
       if (transcript) input.value = [original, transcript].filter(Boolean).join('\n\n').slice(0, maxFeedbackLength)
     }
     try {
-      const output = await send('review', { kind: originalKind, text: original, audio }, signal)
+      const output = await send('review', { kind: originalKind, text: original, audio, draftIds }, signal)
       signal.throwIfAborted()
+      keepVerification(output.submissionPass)
       keepTranscript(output.transcript)
       if (!Array.isArray(output.drafts) || !output.drafts.length) throw new Error('The automated check returned no reports. Try again or send without AI.')
-      drafts = output.drafts.map(draft => newDraft({ ...draft, originalKind }))
+      drafts = output.drafts.map((draft, index) => newDraft({ ...draft, originalKind }, draftIds[index]))
       clip = undefined
       reviewFailed = submitFailed = false
       announce(drafts.length > 1 ? 'This feedback describes separate reports. Remove any you don’t want to send.' : '')
       inPanel()
     } catch (error) {
       if (!signal.aborted) {
+        keepVerification(error.submissionPass)
         keepTranscript(error.transcript)
         if (error.transcript) clip = undefined
         reviewFailed = true
@@ -408,11 +445,12 @@ export function setupFeedback() {
     const signal = capture.signal
     busy = 'microphone'
     clip = undefined
-    updateControls()
-    announce('Waiting for microphone permission…')
     let clock
     try {
-      recording = await recordFeedback(signal)
+      const microphone = recordFeedback(signal)
+      updateControls()
+      announce('Waiting for microphone permission…')
+      recording = await microphone
       busy = 'recording'
       const started = performance.now()
       const tick = () => { timer.textContent = Math.max(0, maxRecordingSeconds - Math.floor((performance.now() - started) / 1000)) + ' s left' }
@@ -549,6 +587,8 @@ export function setupFeedback() {
     }
   }
 
+  opener.addEventListener('pointerenter', connect)
+  opener.addEventListener('focus', connect)
   opener.onclick = async () => {
     if (!success.hidden) startAnother()
     dialog.showModal()
@@ -556,14 +596,9 @@ export function setupFeedback() {
     connecting = true
     verificationBlocked = false
     updateControls()
-    try {
-      const settings = await readConfig()
-      if (opening !== session) return
-      config = settings
-    } catch {
-      if (opening !== session) return
-      config = undefined
-    }
+    const settings = await connect()
+    if (opening !== session) return
+    config = settings
     connecting = false
     if (!config?.canSubmit) {
       announce(config?.manualIssueUrl
@@ -590,4 +625,7 @@ export function setupFeedback() {
     updateControls()
   })
   updateControls()
+  opener.disabled = false
 }
+
+setupFeedback()

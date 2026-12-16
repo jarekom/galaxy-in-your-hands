@@ -1,5 +1,5 @@
 import {
-  feedbackKinds, maxAudioBytes, maxFeedbackLength, maxFeedbackTitle, recordingSampleRate,
+  feedbackKinds, maxAudioBytes, maxFeedbackDrafts, maxFeedbackLength, maxFeedbackTitle, recordingSampleRate,
 } from '../feedback-limits.js'
 import { decodeBase64, encodeBase64 } from './base64.js'
 
@@ -131,24 +131,43 @@ export async function digestDraft(draft) {
 const receiptKey = (secret) => crypto.subtle.importKey('raw', encoder.encode(secret),
   { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify'])
 
-export async function signReview(secret, draft, advice) {
-  const payload = bytesToUrl(encoder.encode(JSON.stringify({
-    digest: await digestDraft(draft), ...advice, expires: Date.now() + 60 * 60 * 1000,
-  })))
-  const signature = new Uint8Array(await crypto.subtle.sign('HMAC', await receiptKey(secret), encoder.encode(payload)))
+async function signPayload(secret, value, purpose = '') {
+  const payload = bytesToUrl(encoder.encode(JSON.stringify(value)))
+  const signature = new Uint8Array(await crypto.subtle.sign('HMAC', await receiptKey(secret), encoder.encode(purpose + payload)))
   return payload + '.' + bytesToUrl(signature)
 }
 
-export async function readReview(secret, draft, receipt) {
+async function readPayload(secret, receipt, purpose = '') {
   if (!secret || typeof receipt !== 'string' || receipt.length > 3500) return null
   const [payload, signature, extra] = receipt.split('.')
   if (!payload || !signature || extra !== undefined) return null
   try {
     const valid = await crypto.subtle.verify('HMAC', await receiptKey(secret),
-      decodeBase64(signature, true), encoder.encode(payload))
+      decodeBase64(signature, true), encoder.encode(purpose + payload))
     if (!valid) return null
-    const review = JSON.parse(new TextDecoder().decode(decodeBase64(payload, true)))
-    if (review.expires > Date.now() && review.digest === await digestDraft(draft)) return review
+    const value = JSON.parse(new TextDecoder().decode(decodeBase64(payload, true)))
+    if (value.expires > Date.now()) return value
   } catch {}
   return null
+}
+
+export async function signReview(secret, draft, advice) {
+  return signPayload(secret, { digest: await digestDraft(draft), ...advice, expires: Date.now() + 60 * 60 * 1000 })
+}
+
+export async function readReview(secret, draft, receipt) {
+  const review = await readPayload(secret, receipt)
+  return review && review.digest === await digestDraft(draft) ? review : null
+}
+
+export async function signSubmissionPass(secret, origin, ids) {
+  if (!secret || !Array.isArray(ids) || !ids.length || ids.length > maxFeedbackDrafts ||
+      new Set(ids).size !== ids.length || ids.some(id => typeof id !== 'string' || !uuidPattern.test(id))) return
+  return signPayload(secret, { origin, ids, expires: Date.now() + 15 * 60 * 1000 }, 'submit:')
+}
+
+export async function allowsSubmission(secret, origin, pass, drafts) {
+  const grant = await readPayload(secret, pass, 'submit:')
+  // Submission already records these IDs in D1, so retries cannot publish a second issue for an ID.
+  return grant?.origin === origin && Array.isArray(drafts) && drafts.every(draft => grant.ids.includes(draft?.id))
 }
