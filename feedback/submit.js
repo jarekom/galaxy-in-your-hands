@@ -7,7 +7,9 @@ function issueFields(draft, review, id) {
   const title = draft.title.replace(/@/g, '@\u200b')
   const text = draft.body.replace(/[&<>]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[char])
     .replace(/@/g, '@\u200b').replace(/!\[/g, '\\![')
-  const status = review
+  const status = review?.needsHumanReview
+    ? 'Needs maintainer review. The related-work check did not finish.'
+    : review
     ? 'AI feedback check: ' + { ready: 'no known match', review: 'review suggested', 'likely-closed': 'possible closure flagged' }[review.verdict]
     : 'Needs maintainer review. The AI check was skipped, unavailable, or the draft changed after review.'
   const links = (review?.references || []).map(link => '- ' + link.url)
@@ -16,7 +18,7 @@ function issueFields(draft, review, id) {
     body: [text, '---', 'Submitted from SkyGrab public feedback.\n' + status,
       links.join('\n'), '<!-- genesis-feedback:' + id + ' -->'].filter(Boolean).join('\n\n'),
     labels: ['public-feedback', 'needs-triage', draft.kind === 'bug' ? 'bug' : 'feature-request',
-      ...(!review ? ['needs-human-review'] : [])],
+      ...(!review || review.needsHumanReview ? ['needs-human-review'] : [])],
   }
 }
 

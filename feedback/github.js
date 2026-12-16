@@ -41,7 +41,9 @@ async function requestGitHub(path, token, options = {}) {
       'X-GitHub-Api-Version': '2022-11-28',
     },
     body: options.body && JSON.stringify(options.body),
-    signal: AbortSignal.timeout(8000),
+    signal: options.signal
+      ? AbortSignal.any([options.signal, AbortSignal.timeout(8000)])
+      : AbortSignal.timeout(8000),
   })
   if (!response.ok) throw new GitHubError(response.status)
   return response
@@ -61,27 +63,29 @@ function privateKeyBytes(pem) {
   return Uint8Array.from([0x30, ...derLength(contents.length), ...contents])
 }
 
-async function mintInstallationToken(env, repo) {
+async function mintInstallationToken(env, repo, readOnly, signal) {
   const now = Math.floor(Date.now() / 1000)
   const jwt = url64(encoder.encode(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))) + '.' +
     url64(encoder.encode(JSON.stringify({ iss: String(env.GITHUB_APP_ID), iat: now - 45, exp: now + 480 })))
   const key = await crypto.subtle.importKey('pkcs8', privateKeyBytes(env.GITHUB_APP_PRIVATE_KEY),
     { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign'])
   const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, encoder.encode(jwt))
+  const body = { repositories: [repo.split('/')[1]] }
+  if (readOnly) body.permissions = { issues: 'read', pull_requests: 'read', contents: 'read' }
   const response = await requestGitHub('/app/installations/' + encodeURIComponent(env.GITHUB_INSTALLATION_ID) + '/access_tokens',
-    jwt + '.' + url64(new Uint8Array(signature)), { body: { repositories: [repo.split('/')[1]] } })
+    jwt + '.' + url64(new Uint8Array(signature)), { body, signal })
   const result = await response.json()
   if (typeof result.token !== 'string' || !Number.isFinite(Date.parse(result.expires_at))) throw new Error('GitHub token unavailable')
   return { token: result.token, expires: Date.parse(result.expires_at) }
 }
 
-export async function githubToken(env) {
+export async function githubToken(env, readOnly = false, signal) {
   if (!hasGitHubApp(env)) throw new FeedbackError('github_unavailable', 'GitHub submissions are temporarily unavailable. Copy your draft and try again later.')
   const repo = repository(env)
-  const scope = [repo, env.GITHUB_APP_ID, env.GITHUB_INSTALLATION_ID].join(':')
+  const scope = [repo, env.GITHUB_APP_ID, env.GITHUB_INSTALLATION_ID, readOnly].join(':')
   const previous = installationTokens.get(scope)
   if (previous?.expires > Date.now() + 60_000) return previous.token
-  const next = await mintInstallationToken(env, repo)
+  const next = await mintInstallationToken(env, repo, readOnly, signal)
   installationTokens.set(scope, next)
   return next.token
 }
@@ -106,52 +110,67 @@ async function getPages(env, path, token, maxPages) {
   return { items, complete: false }
 }
 
-export async function projectContext(env, origin, defer) {
+export function reviewGitHub(env, signal) {
   const repo = repository(env)
-  const cacheKey = new Request(origin + '/api/feedback?context=' + encodeURIComponent(repo))
+  const repoPath = '/repos/' + repo
+  const requests = new Map()
+  let token
+  async function read(path, accept) {
+    const key = JSON.stringify([path, accept])
+    if (!requests.has(key)) {
+      if (requests.size >= 4 || signal.aborted) return null
+      token ??= githubToken(env, true, signal)
+      requests.set(key, token.then(value => requestGitHub(path, value, { signal, accept })).catch(() => null))
+    }
+    return (await requests.get(key))?.clone() ?? null
+  }
+  return { repo, read, fromRepo: (path, accept) => read(repoPath + path, accept) }
+}
+
+export function contextEntry(item, bodyLimit) {
+  if (!Number.isSafeInteger(item?.number) || typeof item.title !== 'string') return null
+  const pull = Boolean(item.pull_request || item.merged !== undefined)
+  return {
+    id: '#' + item.number,
+    title: item.title.slice(0, 120),
+    state: item.merged || item.pull_request?.merged_at ? 'merged' : item.state,
+    ...(item.state_reason ? { stateReason: item.state_reason } : {}),
+    pull,
+    body: typeof item.body === 'string' ? item.body.slice(0, bodyLimit) : '',
+  }
+}
+
+export async function projectContext(github, origin, defer) {
+  const cacheKey = new Request(origin + '/api/feedback?review-context=' + encodeURIComponent(github.repo))
   const cache = globalThis.caches?.default
   const cached = await cache?.match(cacheKey)
   if (cached) return cached.json()
-  const token = await githubToken(env)
-  const accept = 'application/vnd.github.raw+json'
-  const [issues, comments, readme, changes] = await Promise.all([
-    getPages(env, '/issues?state=all&sort=updated', token, 2),
-    getPages(env, '/issues/comments?sort=updated&direction=desc', token, 1).catch(() => ({ items: [], complete: false })),
-    repoApi(env, '/readme', token, { accept }).then(response => response.text()),
-    repoApi(env, '/contents/CHANGELOG.md', token, { accept }).then(response => response.text()).catch(() => ''),
+  const [issueResponse, readmeResponse] = await Promise.all([
+    github.fromRepo('/issues?state=all&sort=updated&per_page=20'),
+    github.fromRepo('/readme', 'application/vnd.github.raw+json'),
   ])
-  const entries = issues.items.filter(item => Number.isSafeInteger(item.number) && typeof item.title === 'string')
-    .map(item => ({
-      id: '#' + item.number,
-      title: item.title.slice(0, 120),
-      state: item.pull_request?.merged_at ? 'merged' : item.state_reason || item.state,
-      pull: Boolean(item.pull_request),
-      body: (item.body || '').slice(0, issues.items.length < 30 ? 360 : 80),
-    }))
-  const publicComments = comments.items
-    .filter(item => !item.performed_via_github_app && ['OWNER', 'MEMBER', 'COLLABORATOR'].includes(item.author_association))
-    .slice(0, 10).map(item => ({ issue: '#' + item.issue_url?.split('/').pop(), body: (item.body || '').slice(0, 140) }))
+  const issues = await issueResponse?.json().catch(() => null)
+  const readme = await readmeResponse?.text().catch(() => '')
+  if (!Array.isArray(issues) && !readme) throw new Error('GitHub context unavailable')
   const project = {
-    entries,
-    publicComments,
-    readme: readme.split(/\n(?=## )/)[0].slice(0, 900),
-    changes: changes.split(/\r?\n/).filter(line => /^(## |\s*- )/.test(line)).join('\n').slice(0, 1200),
-    complete: issues.complete && comments.complete && Boolean(changes),
+    entries: Array.isArray(issues) ? issues.slice(0, 20).map(item => contextEntry(item, 180)).filter(Boolean) : [],
+    readme: (readme || '').split(/\n(?=## )/)[0].slice(0, 900),
+    complete: Array.isArray(issues) && !/rel="next"/.test(issueResponse.headers.get('Link') || ''),
   }
-  if (cache) defer(cache.put(cacheKey, Response.json(project, { headers: { 'Cache-Control': 'public, max-age=300' } })).catch(() => {}))
+  if (cache && Array.isArray(issues) && readme) {
+    defer(cache.put(cacheKey, Response.json(project, { headers: { 'Cache-Control': 'public, max-age=300' } })).catch(() => {}))
+  }
   return project
 }
 
-export async function isPullDeployed(env, number) {
-  const deployed = env.FEEDBACK_DEPLOYED_COMMIT
+export async function isPullDeployed(github, deployed, number) {
   if (!shaPattern.test(deployed || '')) return false
   try {
-    const token = await githubToken(env)
-    const pull = await (await repoApi(env, '/pulls/' + number, token)).json()
-    if (!pull.merged || !shaPattern.test(pull.merge_commit_sha || '')) return false
+    const pull = await (await github.fromRepo('/pulls/' + number))?.json()
+    if (!pull?.merged || !shaPattern.test(pull.merge_commit_sha || '')) return false
     if (deployed === pull.merge_commit_sha) return true
-    const comparison = await (await repoApi(env, '/compare/' + pull.merge_commit_sha + '...' + deployed, token)).json()
-    return comparison.merge_base_commit?.sha === pull.merge_commit_sha
+    const comparison = await (await github.fromRepo('/compare/' + pull.merge_commit_sha + '...' + deployed))?.json()
+    return comparison?.merge_base_commit?.sha === pull.merge_commit_sha
   } catch {
     return false
   }
