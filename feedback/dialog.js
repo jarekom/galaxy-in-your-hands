@@ -6,24 +6,29 @@ const captions = { ready: 'Ready to submit', review: 'Review suggested', 'likely
 const manualReason = 'A maintainer will review this report.'
 let turnstileLoader
 
+class VerificationError extends Error {}
+
 function loadTurnstile() {
+  if (window.turnstile?.render) return Promise.resolve(window.turnstile)
   if (!turnstileLoader) {
     turnstileLoader = new Promise((resolve, reject) => {
       const script = document.createElement('script')
-      script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
+      script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=skygrabTurnstileLoaded'
       script.async = true
       const failed = () => {
         clearTimeout(timer)
         script.remove()
+        delete window.skygrabTurnstileLoaded
         turnstileLoader = undefined
-        reject(new Error('Verification could not load. Check your connection or blockers, then try again.'))
+        reject(new VerificationError('Verification could not load. Check your connection or blockers, then try again.'))
       }
       const timer = setTimeout(failed, 10_000)
       script.onerror = failed
-      script.onload = () => window.turnstile?.ready(() => {
+      window.skygrabTurnstileLoaded = () => {
         clearTimeout(timer)
+        delete window.skygrabTurnstileLoaded
         resolve(window.turnstile)
-      })
+      }
       document.head.append(script)
     })
   }
@@ -44,7 +49,7 @@ async function verify(container, sitekey, action, signal) {
     }
     const resolveOrReject = (error, token) => error ? reject(error) : resolve(token)
     const cancel = () => finish(signal.reason)
-    const failed = () => finish(new Error('Verification could not finish. Try again or copy your draft.'))
+    const failed = () => finish(new VerificationError('Verification could not finish. Try again or copy your draft.'))
     const timer = setTimeout(failed, 90_000)
     signal.addEventListener('abort', cancel, { once: true })
     try {
@@ -109,7 +114,7 @@ export function setupFeedback() {
   const supportsVoice = Boolean(navigator.mediaDevices?.getUserMedia && window.MediaRecorder &&
     window.AudioContext && window.OfflineAudioContext)
   let config, busy = '', capture, operation, recording, clip, session = 0
-  let connecting = false, reviewFailed = false, submitFailed = false
+  let connecting = false, reviewFailed = false, submitFailed = false, verificationBlocked = false
   let drafts = []
 
   function announce(message, tone) {
@@ -121,26 +126,35 @@ export function setupFeedback() {
 
   const reportKind = () => kind.querySelector(':checked').value
   const remaining = () => drafts.filter(draft => !draft.sent)
+  const canSubmit = () => config?.canSubmit && !verificationBlocked
+  const canReview = () => config?.canReview && !verificationBlocked
+
+  function showError(error) {
+    if (error instanceof VerificationError && config?.manualIssueUrl) {
+      verificationBlocked = true
+      announce('Verification couldn’t finish. Choose Open GitHub to send your feedback directly.', 'error')
+    } else announce(error.message, 'error')
+  }
 
   function deliveryLabel() {
-    if (config?.canSubmit) return 'Send feedback'
+    if (canSubmit()) return 'Send feedback'
     return config?.manualIssueUrl ? 'Open GitHub to send' : 'Copy feedback'
   }
 
   function updateControls() {
     const waiting = Boolean(busy)
     const reports = remaining()
-    const caution = Boolean(config?.canSubmit && reports.some(draft => draft.verdict === 'likely-closed'))
-    const canRecord = Boolean(supportsVoice && config?.canReview)
+    const caution = Boolean(canSubmit() && reports.some(draft => draft.verdict === 'likely-closed'))
+    const canRecord = Boolean(supportsVoice && canReview())
     input.disabled = waiting
     kind.disabled = waiting
     get('prompt').textContent = reportKind() === 'bug' ? 'What went wrong?' : 'What would you like SkyGrab to do?'
-    manual.hidden = !reviewFailed || !config?.canSubmit
+    manual.hidden = !reviewFailed || !canSubmit()
     manual.disabled = waiting
     review.textContent = connecting ? 'Connecting…' : busy === 'review' ? 'Checking feedback…'
-      : busy === 'submit' ? 'Sending…' : config?.canReview ? 'Check feedback' : deliveryLabel()
+      : busy === 'submit' ? 'Sending…' : canReview() ? 'Check feedback' : deliveryLabel()
     review.disabled = waiting || connecting
-    review.hidden = Boolean(clip && config?.canReview && !input.value.trim() && !waiting)
+    review.hidden = Boolean(clip && canReview() && !input.value.trim() && !waiting)
     record.hidden = !canRecord
     record.disabled = waiting && busy !== 'recording'
     record.classList.toggle('active', busy === 'recording')
@@ -150,12 +164,12 @@ export function setupFeedback() {
     retryVoice.hidden = !clip || !canRecord
     retryVoice.disabled = waiting
     submit.textContent = busy === 'submit' ? 'Sending…' : caution ? 'Send anyway'
-      : reports.length > 1 ? (config?.canSubmit ? 'Send ' + reports.length + ' reports' : 'Copy feedback')
+      : reports.length > 1 ? (canSubmit() ? 'Send ' + reports.length + ' reports' : 'Copy feedback')
       : deliveryLabel()
     submit.toggleAttribute('data-caution', caution)
     submit.disabled = waiting || connecting || !reports.length
-    submit.hidden = !config?.canSubmit && reports.some(draft => draft.pending)
-    copy.hidden = !submitFailed || (!config?.canSubmit && !config?.manualIssueUrl && !submit.hidden)
+    submit.hidden = !canSubmit() && reports.some(draft => draft.pending)
+    copy.hidden = !submitFailed || (!canSubmit() && !config?.manualIssueUrl && !submit.hidden)
     copy.disabled = waiting
     publicNote.textContent = caution
       ? 'GitHub reports are public. Sending anyway confirms you understand a flagged report may be closed.'
@@ -193,7 +207,8 @@ export function setupFeedback() {
     }
     const dataOut = await response.json().catch(() => ({}))
     if (response.ok) return dataOut
-    const failure = new Error(dataOut.error?.message || (response.status === 429
+    const Failure = dataOut.error?.code === 'verification_unavailable' ? VerificationError : Error
+    const failure = new Failure(dataOut.error?.message || (response.status === 429
       ? 'Feedback is receiving too many requests. Try again in about a minute.'
       : 'Feedback is temporarily unavailable. Keep your draft and try again.'))
     failure.transcript = dataOut.transcript
@@ -328,7 +343,7 @@ export function setupFeedback() {
         keepTranscript(error.transcript)
         if (error.transcript) clip = undefined
         reviewFailed = true
-        announce(error.message, 'error')
+        showError(error)
       }
     } finally {
       if (operation?.signal === signal) {
@@ -398,7 +413,7 @@ export function setupFeedback() {
   function directReport() {
     if (!hasReport()) return
     const draft = manualDraft(input.value.trim())
-    if (!config?.canSubmit) {
+    if (!canSubmit()) {
       if (config?.manualIssueUrl) openGitHub(draft)
       else void copyReports([draft])
       return
@@ -408,7 +423,7 @@ export function setupFeedback() {
   }
 
   review.onclick = () => {
-    if (!config?.canReview) return directReport()
+    if (!canReview()) return directReport()
     if (hasReport()) void runReview()
   }
   retryVoice.onclick = () => runReview(clip)
@@ -423,7 +438,7 @@ export function setupFeedback() {
     if (items.some(draft => !draft.title.trim() || draft.body.trim().length < 8)) {
       return announce('Give each report a title and a few words of description.', 'error')
     }
-    if (!config?.canSubmit) {
+    if (!canSubmit()) {
       if (config?.manualIssueUrl && items.length === 1) openGitHub(items[0])
       else await copyReports(items)
       return
@@ -468,7 +483,7 @@ export function setupFeedback() {
     } catch (error) {
       if (error.uncertain) items.forEach(draft => { if (!draft.sent) draft.pending = true })
       submitFailed = true
-      announce(error.message, 'error')
+      showError(error)
       inPanel()
     } finally {
       busy = ''
@@ -482,6 +497,7 @@ export function setupFeedback() {
     dialog.showModal()
     const opening = ++session
     connecting = true
+    verificationBlocked = false
     updateControls()
     try {
       const settings = await readConfig()
