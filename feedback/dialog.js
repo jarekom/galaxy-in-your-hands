@@ -1,9 +1,9 @@
-import { maxFeedbackDrafts, maxFeedbackLength, maxFeedbackTitle, maxRecordingSeconds } from '../feedback-limits.js'
+import { maxFeedbackLength, maxFeedbackTitle, maxRecordingSeconds } from '../feedback-limits.js'
 import { encodeRecording, recordFeedback } from './recording.js'
 
 const route = '/api/feedback'
 const captions = { ready: 'Ready to submit', review: 'Review suggested', 'likely-closed': 'Likely to be closed' }
-const manualReason = 'This draft will go to a maintainer for review.'
+const manualReason = 'A maintainer will review this report.'
 let turnstileLoader
 
 function loadTurnstile() {
@@ -103,13 +103,14 @@ export function setupFeedback() {
   const panel = get('review-panel')
   const cards = get('drafts')
   const submit = get('submit')
-  const publicCheck = get('public')
+  const copy = get('copy')
+  const publicNote = get('public')
   const receipts = get('receipts')
   const supportsVoice = Boolean(navigator.mediaDevices?.getUserMedia && window.MediaRecorder &&
     window.AudioContext && window.OfflineAudioContext)
   let config, busy = '', capture, operation, recording, clip, session = 0
+  let connecting = false, reviewFailed = false, submitFailed = false
   let drafts = []
-  let draftSource
 
   function announce(message, tone) {
     status.hidden = !message
@@ -118,36 +119,47 @@ export function setupFeedback() {
     if (message && tone === 'error') status.scrollIntoView({ block: 'nearest' })
   }
 
-  function currentSource() {
-    return kind.value + '\n' + input.value
-  }
+  const reportKind = () => kind.querySelector(':checked').value
+  const remaining = () => drafts.filter(draft => !draft.sent)
 
-  function selected() {
-    return drafts.filter(draft => draft.selected && !draft.sent)
+  function deliveryLabel() {
+    if (config?.canSubmit) return 'Send feedback'
+    return config?.manualIssueUrl ? 'Open GitHub to send' : 'Copy feedback'
   }
 
   function updateControls() {
     const waiting = Boolean(busy)
-    const idleDrafts = drafts.filter(draft => !draft.sent && !draft.pending)
-    const marked = selected()
-    const count = marked.length
+    const reports = remaining()
+    const caution = Boolean(config?.canSubmit && reports.some(draft => draft.verdict === 'likely-closed'))
+    const canRecord = Boolean(supportsVoice && config?.canReview)
     input.disabled = waiting
     kind.disabled = waiting
+    get('prompt').textContent = reportKind() === 'bug' ? 'What went wrong?' : 'What would you like SkyGrab to do?'
+    manual.hidden = !reviewFailed || !config?.canSubmit
     manual.disabled = waiting
-    review.disabled = waiting || !config?.canReview || input.value.trim().length < 8
-    record.disabled = (waiting && busy !== 'recording') || !supportsVoice || !config?.canReview
+    review.textContent = connecting ? 'Connecting…' : busy === 'review' ? 'Checking feedback…'
+      : busy === 'submit' ? 'Sending…' : config?.canReview ? 'Check feedback' : deliveryLabel()
+    review.disabled = waiting || connecting
+    review.hidden = Boolean(clip && config?.canReview && !input.value.trim() && !waiting)
+    record.hidden = !canRecord
+    record.disabled = waiting && busy !== 'recording'
     record.classList.toggle('active', busy === 'recording')
     record.querySelector('span').textContent = busy === 'recording' ? 'Stop recording' : 'Record voice'
+    get('voice-help').hidden = !canRecord
     timer.hidden = busy !== 'recording'
-    retryVoice.hidden = !clip
-    retryVoice.disabled = waiting || !config?.canReview
-    submit.textContent = busy === 'submit' ? 'Submitting…' : count ? 'Submit ' + count + (count === 1 ? ' issue' : ' issues') : 'Submit feedback'
-    submit.disabled = waiting || !config?.canSubmit || !count
-    publicCheck.disabled = waiting
-    get('add').disabled = waiting || idleDrafts.length + drafts.filter(draft => draft.pending).length >= maxFeedbackDrafts
-    get('combine').hidden = idleDrafts.length < 2
-    get('combine').disabled = waiting || marked.length < 2 || marked.some(draft => draft.pending)
-    get('back').disabled = waiting || drafts.some(draft => draft.pending)
+    retryVoice.hidden = !clip || !canRecord
+    retryVoice.disabled = waiting
+    submit.textContent = busy === 'submit' ? 'Sending…' : caution ? 'Send anyway'
+      : reports.length > 1 ? (config?.canSubmit ? 'Send ' + reports.length + ' reports' : 'Copy feedback')
+      : deliveryLabel()
+    submit.toggleAttribute('data-caution', caution)
+    submit.disabled = waiting || connecting || !reports.length
+    submit.hidden = !config?.canSubmit && reports.some(draft => draft.pending)
+    copy.hidden = !submitFailed || (!config?.canSubmit && !config?.manualIssueUrl && !submit.hidden)
+    copy.disabled = waiting
+    publicNote.textContent = caution
+      ? 'GitHub reports are public. Sending anyway confirms you understand a flagged report may be closed.'
+      : 'Submitted reports are public on GitHub.'
     get('close').disabled = busy === 'submit'
   }
 
@@ -162,7 +174,7 @@ export function setupFeedback() {
   async function send(action, data, signal) {
     announce('Checking verification…')
     const token = await verify(get('verification'), config.siteKey, 'feedback_' + action, signal)
-    announce(action === 'submit' ? 'Sending your selected drafts to GitHub…'
+    announce(action === 'submit' ? 'Sending your feedback to GitHub…'
       : data.audio ? 'Transcribing and reviewing your recording…' : 'Checking related GitHub issues…')
     let response
     try {
@@ -174,15 +186,15 @@ export function setupFeedback() {
     } catch (error) {
       if (signal.aborted) throw error
       const connectionError = new Error(action === 'submit'
-        ? 'We could not confirm whether GitHub received your drafts. Retry the same drafts or copy your text.'
-        : 'AI feedback could not connect or took too long. Try again or continue without AI.')
+        ? 'We could not confirm whether GitHub received your feedback. Use Send again to check.'
+        : 'The automated check took too long. Try again or send without AI.')
       connectionError.uncertain = action === 'submit'
       throw connectionError
     }
     const dataOut = await response.json().catch(() => ({}))
     if (response.ok) return dataOut
     const failure = new Error(dataOut.error?.message || (response.status === 429
-      ? 'Feedback is receiving too many requests. Try again in about a minute or continue without AI.'
+      ? 'Feedback is receiving too many requests. Try again in about a minute.'
       : 'Feedback is temporarily unavailable. Keep your draft and try again.'))
     failure.transcript = dataOut.transcript
     failure.uncertain = action === 'submit' && !dataOut.error && response.status >= 500
@@ -197,43 +209,51 @@ export function setupFeedback() {
   }
 
   function newDraft(value) {
-    return { id: crypto.randomUUID(), selected: true, acknowledged: false, ...value }
+    return { id: crypto.randomUUID(), ...value }
   }
 
   function manualDraft(body = '') {
     const firstLine = body.trim().split(/\n|(?<=[.!?])\s/u, 1)[0]
-    return newDraft({ kind: kind.value, title: firstLine.slice(0, maxFeedbackTitle), body })
+    return newDraft({ kind: reportKind(), title: firstLine.slice(0, maxFeedbackTitle), body })
   }
 
-  function copyDraft(draft) {
-    const text = draft.title + '\n\n' + draft.body
-    navigator.clipboard?.writeText(text).then(() => announce('Draft copied.'), () => {
-      announce('Clipboard access failed. You can select and copy the title and description manually.', 'error')
-    }) ?? announce('Select and copy the title and description manually.', 'error')
+  async function copyReports(reports) {
+    const text = reports.map(draft => [draft.title, draft.body].join('\n\n')).join('\n\n')
+    try {
+      await navigator.clipboard.writeText(text)
+      announce('Feedback copied.')
+    } catch {
+      announce('Clipboard access failed. Select and copy your report text.', 'error')
+    }
   }
 
-  function renderDraft(draft, index) {
+  function openGitHub(draft) {
+    const url = new URL(config.manualIssueUrl)
+    url.searchParams.set('title', draft.title)
+    url.searchParams.set('body', draft.body + '\n\n---\nSubmitted from SkyGrab public feedback. Needs maintainer review.')
+    window.open(url.href, '_blank', 'noopener,noreferrer')
+    announce('Check your report in GitHub and submit it there.')
+  }
+
+  function renderDraft(draft, removable) {
     const card = node('article', '', 'feedback-draft')
-    const included = node('input')
-    included.type = 'checkbox'
-    included.checked = draft.selected
-    included.disabled = busy === 'submit'
-    const includeLabel = field('Include draft ' + (index + 1), included)
-    includeLabel.className = 'feedback-check'
-    included.onchange = () => {
-      draft.selected = included.checked
-      updateControls()
+    const heading = node('div', '', 'feedback-card-heading')
+    heading.append(node('h4', draft.kind === 'bug' ? 'Bug' : 'Feature request'))
+    if (removable && !draft.pending) {
+      const remove = actionButton('Remove', () => {
+        drafts = drafts.filter(item => item !== draft)
+        renderDrafts()
+        get('draft-heading').focus()
+      })
+      remove.disabled = Boolean(busy)
+      remove.setAttribute('aria-label', 'Remove ' + draft.title)
+      heading.append(remove)
     }
     const verdict = node('p', '', 'feedback-verdict')
     const reason = node('p')
     const links = node('ul', '', 'feedback-links')
-    const confirm = node('input')
-    confirm.type = 'checkbox'
-    confirm.checked = draft.acknowledged
-    confirm.onchange = () => { draft.acknowledged = confirm.checked }
-    const confirmation = field('I understand this may be closed and want to submit it for triage.', confirm)
-    confirmation.className = 'feedback-check'
     const result = node('p')
+    result.hidden = !draft.error
     if (draft.error) result.textContent = draft.error
 
     const title = node('input')
@@ -243,16 +263,13 @@ export function setupFeedback() {
     description.value = draft.body
     description.maxLength = maxFeedbackLength
     description.rows = 4
-    const type = kind.cloneNode(true)
-    type.removeAttribute('id')
-    type.value = draft.kind
-    for (const control of [title, description, type, confirm]) control.disabled = busy === 'submit' || Boolean(draft.pending)
+    for (const control of [title, description]) control.disabled = busy === 'submit' || Boolean(draft.pending)
 
     function showAdvice() {
       verdict.dataset.verdict = draft.verdict || 'review'
-      verdict.textContent = captions[draft.verdict] || 'Needs maintainer review'
+      verdict.textContent = captions[draft.verdict] || ''
+      verdict.hidden = !draft.verdict
       reason.textContent = draft.reason || manualReason
-      confirmation.hidden = draft.verdict !== 'likely-closed'
       links.replaceChildren(...(draft.references || []).map(ref => {
         const li = node('li')
         li.append(externalLink(ref.title, ref.url))
@@ -265,25 +282,25 @@ export function setupFeedback() {
       if (draft[name] === value) return
       draft[name] = value
       draft.error = undefined
-      result.textContent = ''
+      result.hidden = true
       if (draft.receipt) {
-        Object.assign(draft, { receipt: undefined, verdict: undefined, references: [], reason: manualReason, acknowledged: false })
-        confirm.checked = false
+        Object.assign(draft, { receipt: undefined, verdict: undefined, references: [], reason: manualReason })
         showAdvice()
       }
+      updateControls()
     }
 
     title.oninput = () => edit('title', title.value)
     description.oninput = () => edit('body', description.value)
-    type.onchange = () => edit('kind', type.value)
     showAdvice()
-    card.append(includeLabel, verdict, reason, links, field('Report type', type), field('Title', title),
-      field('Description', description), confirmation, result, actionButton('Copy draft', () => copyDraft(draft)))
+    card.append(heading, verdict, reason, links, field('Title', title), field('Description', description), result)
     return card
   }
 
   function renderDrafts() {
-    cards.replaceChildren(...drafts.filter(draft => !draft.sent).map(renderDraft))
+    const reports = remaining()
+    get('draft-heading').textContent = reports.length > 1 ? 'Review your reports' : 'Review your report'
+    cards.replaceChildren(...reports.map(draft => renderDraft(draft, reports.length > 1)))
     updateControls()
   }
 
@@ -297,21 +314,20 @@ export function setupFeedback() {
       if (transcript) input.value = [original, transcript].filter(Boolean).join('\n\n').slice(0, maxFeedbackLength)
     }
     try {
-      const output = await send('review', { kind: kind.value, text: original, audio }, signal)
+      const output = await send('review', { kind: reportKind(), text: original, audio }, signal)
       signal.throwIfAborted()
       keepTranscript(output.transcript)
-      if (!Array.isArray(output.drafts) || !output.drafts.length) throw new Error('AI review returned no drafts. Continue without AI or try again.')
+      if (!Array.isArray(output.drafts) || !output.drafts.length) throw new Error('The automated check returned no reports. Try again or send without AI.')
       drafts = output.drafts.map(newDraft)
-      draftSource = currentSource()
       clip = undefined
-      publicCheck.checked = false
-      get('submission-help').hidden = Boolean(config?.canSubmit)
-      announce(drafts.length === 1 ? 'Review the draft before submitting.' : 'Review and choose which drafts to submit.')
+      reviewFailed = submitFailed = false
+      announce(drafts.length > 1 ? 'This feedback describes separate reports. Remove any you don’t want to send.' : '')
       inPanel()
     } catch (error) {
       if (!signal.aborted) {
         keepTranscript(error.transcript)
         if (error.transcript) clip = undefined
+        reviewFailed = true
         announce(error.message, 'error')
         input.focus()
       }
@@ -372,58 +388,54 @@ export function setupFeedback() {
     }
   }
 
-  review.onclick = () => runReview()
-  retryVoice.onclick = () => runReview(clip)
-  input.oninput = updateControls
-  manual.onclick = () => {
-    if (draftSource !== currentSource() || !drafts.some(draft => !draft.sent)) drafts = [manualDraft(input.value)]
-    draftSource = currentSource()
-    publicCheck.checked = false
-    get('submission-help').hidden = Boolean(config?.canSubmit)
-    announce('Check your draft before sending it for maintainer review.')
-    inPanel()
-  }
-  get('add').onclick = () => {
-    drafts.push(manualDraft())
-    renderDrafts()
-    cards.lastElementChild?.querySelector('input:not([type=checkbox])')?.focus()
-  }
-  get('combine').onclick = () => {
-    const items = selected()
-    const body = items.map(draft => [draft.title, draft.body].filter(Boolean).join('\n')).join('\n\n')
-    if (body.length > maxFeedbackLength) return announce('The combined draft is too long. Shorten the selected drafts first.', 'error')
-    drafts = [newDraft({ kind: items[0].kind, title: items[0].title, body }), ...drafts.filter(draft => !items.includes(draft))]
-    renderDrafts()
-    announce('The selected drafts were combined for maintainer review.')
-  }
-  get('back').onclick = () => {
-    get('input').hidden = false
-    panel.hidden = true
-    announce()
+  function hasReport() {
+    if (input.value.trim().length >= 8) return true
+    announce('Add a few words about what happened or what you’d like to change.', 'error')
     input.focus()
+    return false
   }
 
-  submit.onclick = async () => {
-    const items = selected()
+  function directReport() {
+    if (!hasReport()) return
+    const draft = manualDraft(input.value.trim())
+    if (!config?.canSubmit) {
+      if (config?.manualIssueUrl) openGitHub(draft)
+      else void copyReports([draft])
+      return
+    }
+    drafts = [draft]
+    void sendReports(drafts)
+  }
+
+  review.onclick = () => {
+    if (!config?.canReview) return directReport()
+    if (hasReport()) void runReview()
+  }
+  retryVoice.onclick = () => runReview(clip)
+  input.oninput = updateControls
+  kind.onchange = updateControls
+  manual.onclick = directReport
+  copy.onclick = () => copyReports(remaining())
+
+  submit.onclick = () => sendReports(remaining())
+  async function sendReports(items) {
     if (!items.length) return
     if (items.some(draft => !draft.title.trim() || draft.body.trim().length < 8)) {
-      return announce('Give each selected issue a title and at least a few words of description.', 'error')
+      return announce('Give each report a title and a few words of description.', 'error')
     }
-    if (items.some(draft => draft.verdict === 'likely-closed' && !draft.acknowledged && !draft.pending)) {
-      return announce('Confirm any selected draft flagged as likely to be closed, or deselect it.', 'error')
-    }
-    if (!publicCheck.checked) {
-      announce('Confirm that the selected drafts will be public on GitHub.', 'error')
-      return publicCheck.focus()
+    if (!config?.canSubmit) {
+      if (config?.manualIssueUrl && items.length === 1) openGitHub(items[0])
+      else await copyReports(items)
+      return
     }
     operation = new AbortController()
     busy = 'submit'
     renderDrafts()
     try {
-      const output = await send('submit', { confirmPublic: true, drafts: items.map(({ id, kind, title, body, receipt, acknowledged }) =>
-        ({ id, kind, title, body, receipt, acknowledged })) }, operation.signal)
+      const output = await send('submit', { confirmPublic: true, drafts: items.map(({ id, kind, title, body, receipt, verdict }) =>
+        ({ id, kind, title, body, receipt, acknowledged: verdict === 'likely-closed' })) }, operation.signal)
       if (!Array.isArray(output.results) || output.results.length !== items.length) {
-        const error = new Error('We could not confirm all selected issues. Retry the same drafts to check.')
+        const error = new Error('We could not confirm all reports. Use Send again to check.')
         error.uncertain = true
         throw error
       }
@@ -442,21 +454,23 @@ export function setupFeedback() {
         receipts.hidden = false
         added += 1
       }
-      const remaining = items.length - added
-      get('submission-help').hidden = !remaining
-      announce(remaining
-        ? (added ? added + ' sent. ' : '') + 'Check the remaining drafts for what to do next.'
-        : added === 1 ? 'Your issue was sent.' : 'Your ' + added + ' issues were sent.', remaining ? 'error' : '')
-      if (!drafts.some(draft => !draft.sent)) {
+      submitFailed = remaining().length > 0
+      announce(submitFailed
+        ? (added ? added + ' sent. ' : '') + 'Some feedback could not be sent. Check the message on each report.'
+        : added === 1 ? 'Your feedback was sent.' : 'Your ' + added + ' reports were sent.', submitFailed ? 'error' : '')
+      if (submitFailed) inPanel()
+      else {
         input.value = ''
-        publicCheck.checked = false
+        reviewFailed = false
         panel.hidden = true
         get('input').hidden = false
+        input.focus()
       }
     } catch (error) {
       if (error.uncertain) items.forEach(draft => { if (!draft.sent) draft.pending = true })
-      get('submission-help').hidden = false
+      submitFailed = true
       announce(error.message, 'error')
+      inPanel()
     } finally {
       busy = ''
       operation = undefined
@@ -467,7 +481,8 @@ export function setupFeedback() {
   opener.onclick = async () => {
     dialog.showModal()
     const opening = ++session
-    if (config?.canSubmit && config.canReview) return updateControls()
+    connecting = true
+    updateControls()
     try {
       const settings = await readConfig()
       if (opening !== session) return
@@ -476,14 +491,14 @@ export function setupFeedback() {
       if (opening !== session) return
       config = undefined
     }
-    if (!config?.canSubmit) announce('In-app submission is unavailable. You can write and copy a draft.', 'error')
-    else if (!config.canReview) announce('AI review is unavailable. You can write and submit a draft for maintainer review.')
-    else if (!supportsVoice) announce('This browser cannot record here. Type your feedback to continue.')
-    const manualLink = get('manual-link')
-    if (config?.manualIssueUrl) manualLink.href = config.manualIssueUrl
-    else manualLink.removeAttribute('href')
-    manualLink.hidden = !config?.manualIssueUrl
-    get('submission-help').hidden = Boolean(config?.canSubmit)
+    connecting = false
+    if (!config?.canSubmit) {
+      announce(config?.manualIssueUrl
+        ? 'SkyGrab can’t send reports directly right now. Write your feedback here, then choose Open GitHub to send.'
+        : 'SkyGrab couldn’t connect. You can write and copy your feedback.', 'error')
+    } else if (!config.canReview) {
+      announce('Your feedback will go straight to a maintainer.')
+    } else if (panel.hidden && !input.value) announce()
     updateControls()
   }
   get('close').onclick = () => dialog.close()
@@ -495,6 +510,7 @@ export function setupFeedback() {
     capture = operation = recording = undefined
     busy = ''
     clip = undefined
+    connecting = false
     updateControls()
   })
   updateControls()

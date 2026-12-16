@@ -246,13 +246,12 @@
       </div>
       <p id="feedback-status" role="status" aria-atomic="true" hidden></p>
       <section id="feedback-input">
-        <label>Report type
-          <select id="feedback-kind">
-            <option value="bug">Bug</option>
-            <option value="feature">Feature request</option>
-          </select>
-        </label>
-        <label>What happened, or what would you like to change?
+        <fieldset id="feedback-kind" class="feedback-kind">
+          <legend class="sr-only">Report type</legend>
+          <label><input type="radio" name="feedback-kind" value="bug" checked /><span>Bug</span></label>
+          <label><input type="radio" name="feedback-kind" value="feature" /><span>Feature request</span></label>
+        </fieldset>
+        <label><span id="feedback-prompt">What went wrong?</span>
           <textarea id="feedback-text" rows="5" maxlength="3500" autofocus></textarea>
         </label>
         <div class="feedback-buttons">
@@ -263,29 +262,21 @@
           <span id="feedback-timer" hidden></span>
           <button id="feedback-retry-voice" type="button" hidden>Retry recording upload</button>
         </div>
-        <p>Voice clips are sent for transcription. Leave out personal details.</p>
+        <p id="feedback-voice-help" class="feedback-note" hidden>Voice clips are sent for transcription. Leave out personal details.</p>
+        <p class="feedback-note">Submitted reports are public on GitHub.</p>
         <div class="feedback-buttons">
-          <button id="feedback-review" type="button" class="feedback-primary">Review feedback</button>
-          <button id="feedback-manual" type="button">Continue without AI</button>
+          <button id="feedback-review" type="button" class="feedback-primary" disabled>Send feedback</button>
+          <button id="feedback-manual" type="button" hidden>Send without AI</button>
         </div>
       </section>
       <section id="feedback-review-panel" hidden>
-        <h3 id="feedback-draft-heading" tabindex="-1">Review your drafts</h3>
+        <h3 id="feedback-draft-heading" tabindex="-1">Review your report</h3>
         <div id="feedback-drafts"></div>
+        <p id="feedback-public" class="feedback-note">Submitted reports are public on GitHub.</p>
         <div class="feedback-buttons">
-          <button id="feedback-add" type="button">Add another draft</button>
-          <button id="feedback-combine" type="button" hidden>Combine selected drafts</button>
-          <button id="feedback-back" type="button">Back to feedback</button>
+          <button id="feedback-submit" type="button" class="feedback-primary">Send feedback</button>
+          <button id="feedback-copy" type="button" hidden>Copy feedback</button>
         </div>
-        <label class="feedback-check">
-          <input type="checkbox" id="feedback-public" />
-          I understand the selected drafts will be public on GitHub.
-        </label>
-        <button id="feedback-submit" type="button" class="feedback-primary">Submit feedback</button>
-        <p id="feedback-submission-help" hidden>
-          Copy your draft or try again here later.
-          <a id="feedback-manual-link" target="_blank" rel="noopener noreferrer" hidden>Open GitHub to submit manually</a>
-        </p>
       </section>
       <div id="feedback-verification"></div>
       <ul id="feedback-receipts" aria-label="Submitted issues" hidden></ul>
